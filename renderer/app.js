@@ -773,9 +773,14 @@ function renderCrumbs(pane) {
     let acc = HOME;
     for (const part of p.slice(HOME.length).split('/').filter(Boolean)) { acc += '/' + part; segs.push({ label: part, path: acc }); }
   } else {
-    segs.push({ label: 'File System', path: '/' });
+    // Inside a mounted drive the crumbs start at the drive's name, not "mnt / <uuid>".
+    const drive = state.drives.filter((d) => d.name && d.path !== '/' && P.isInside(p, d.path)).sort((x, y) => y.path.length - x.path.length)[0];
     let acc = '';
-    for (const part of p.split('/').filter(Boolean)) { acc += '/' + part; segs.push({ label: part, path: acc }); }
+    if (drive) {
+      segs.push({ label: drive.name, path: drive.path });
+      acc = drive.path;
+    } else segs.push({ label: 'File System', path: '/' });
+    for (const part of p.slice(acc.length).split('/').filter(Boolean)) { acc += '/' + part; segs.push({ label: part, path: acc }); }
   }
   pane.crumbsEl.innerHTML = `<div class="c-scroll">${segs.map((s, i) => `${i ? '<span class="crumb-sep">/</span>' : ''}<span class="crumb" data-crumb="${esc(s.path)}" data-drop="${esc(s.path)}">${esc(s.label)}</span>`).join('')}</div>`;
   const sc = $('.c-scroll', pane.crumbsEl);
