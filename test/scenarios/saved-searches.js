@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // Saved searches: save the current search to the sidebar, open it again (it runs again), and delete it from the context menu.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,7 +15,7 @@ module.exports = [
       c.file(d, 'other.txt', 'c');
 
       // Save: the search bar's star button asks for a name, pre-filled with the query.
-      await c.js(`const p0 = state.panes[0]; await navigate(p0, tabOf(p0), ${JSON.stringify(d)}); openSearch(p0); p0.sInput.value = 'report'; p0.search.opts.matchCase = true; document.querySelector('.s-save').click();`);
+      await c.js(`const p0 = state.panes[0]; await navigate(p0, tabOf(p0), ${lit(d)}); openSearch(p0); p0.sInput.value = 'report'; p0.search.opts.matchCase = true; document.querySelector('.s-save').click();`);
       await c.poll(`document.querySelector('.modal-backdrop .m-input')`, 'save dialog open');
       assert.equal(await c.js(`return document.querySelector('.modal-backdrop .m-input').value;`), 'report');
       await c.js(`document.querySelector('.modal-backdrop .m-input').value = 'Reports'; document.querySelector('[data-submit]').click();`);

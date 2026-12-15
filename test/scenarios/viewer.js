@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // Viewer (F3), editor (F4), two-file compare and the pure helpers behind them. Runs the real renderer functions.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -42,14 +43,14 @@ module.exports = [
       const d = c.dir('viewer');
       const txt = c.file(d, 'notes.txt', 'hello\nworld');
       const bin = c.file(d, 'blob.dat', Buffer.from([0, 1, 2, 3, 65]));
-      await c.js(`viewFile(${JSON.stringify(txt)});`);
+      await c.js(`viewFile(${lit(txt)});`);
       await c.poll(`document.querySelector('.viewer')?.textContent === 'hello\\nworld'`, 'text view');
       await c.js(`document.querySelector('[data-mode="hex"]').click();`);
       await c.poll(`document.querySelector('.viewer')?.textContent.startsWith('00000000')`, 'hex switch');
       await closeDialog(c);
       await c.poll(`!document.querySelector('.modal-backdrop')`, 'viewer closed');
 
-      await c.js(`viewFile(${JSON.stringify(bin)});`);
+      await c.js(`viewFile(${lit(bin)});`);
       await c.poll(`document.querySelector('.viewer')?.textContent.startsWith('00000000')`, 'binary opens as hex');
       await closeDialog(c);
     },
@@ -57,7 +58,7 @@ module.exports = [
   {
     name: 'viewer: a missing file shows an error toast and no dialog',
     run: async (c) => {
-      await c.js(`viewFile(${JSON.stringify(path.join(c.work, 'viewer', 'nope.txt'))});`);
+      await c.js(`viewFile(${lit(path.join(c.work, 'viewer', 'nope.txt'))});`);
       await c.poll(`document.querySelector('#toasts').textContent.includes('Can’t open nope.txt')`, 'error toast');
       assert.equal(await c.js(`return !!document.querySelector('.viewer');`), false);
     },
@@ -68,7 +69,7 @@ module.exports = [
       const d = c.dir('editor');
       const p = c.file(d, 'todo.txt', 'before\n');
       fs.chmodSync(p, 0o640);
-      await c.js(`editFile(${JSON.stringify(p)});`);
+      await c.js(`editFile(${lit(p)});`);
       await c.poll(`document.querySelector('.editor')`, 'editor open');
       await c.js(`
         const ed = document.querySelector('.editor');
@@ -86,7 +87,7 @@ module.exports = [
     run: async (c) => {
       const d = c.dir('editor-escape');
       const p = c.file(d, 'keep.txt', 'original');
-      await c.js(`editFile(${JSON.stringify(p)});`);
+      await c.js(`editFile(${lit(p)});`);
       await c.poll(`document.querySelector('.editor')`, 'editor open');
       await c.js(`
         document.querySelector('.editor').value = 'changed';
@@ -102,10 +103,10 @@ module.exports = [
       const d = c.dir('editor-refuse');
       const bin = c.file(d, 'image.bin', Buffer.from([0, 9, 9]));
       const big = c.file(d, 'big.txt', Buffer.alloc((await c.js(`return VIEW_MAX`)) + 1, 'a'));
-      await c.js(`editFile(${JSON.stringify(bin)});`);
+      await c.js(`editFile(${lit(bin)});`);
       await c.poll(`document.querySelector('#toasts').textContent.includes('looks like a binary file')`, 'binary refusal');
       assert.equal(await c.js(`return !!document.querySelector('.editor');`), false);
-      await c.js(`editFile(${JSON.stringify(big)});`);
+      await c.js(`editFile(${lit(big)});`);
       await c.poll(`document.querySelector('#toasts').textContent.includes('too large to edit')`, 'size refusal');
       assert.equal(await c.js(`return !!document.querySelector('.editor');`), false);
     },
@@ -116,7 +117,7 @@ module.exports = [
       const d = c.dir('compare');
       const a = c.file(d, 'a.txt', 'one\ntwo\nthree');
       const b = c.file(d, 'b.txt', 'one\n2\nthree');
-      await c.js(`compareFiles(${JSON.stringify(a)}, ${JSON.stringify(b)});`);
+      await c.js(`compareFiles(${lit(a)}, ${lit(b)});`);
       await c.poll(`document.querySelector('.diff-row')`, 'diff rows');
       const r = await c.js(`return {
         del: [...document.querySelectorAll('.diff-del')].map((e) => e.textContent),
@@ -133,7 +134,7 @@ module.exports = [
       const d = c.dir('compare-bin');
       const a = c.file(d, 'a.bin', Buffer.from([0, 1]));
       const b = c.file(d, 'b.txt', 'text');
-      await c.js(`compareFiles(${JSON.stringify(a)}, ${JSON.stringify(b)});`);
+      await c.js(`compareFiles(${lit(a)}, ${lit(b)});`);
       await c.poll(`document.querySelector('#toasts').textContent.includes('works on text files')`, 'refusal toast');
       assert.equal(await c.js(`return !!document.querySelector('.diff');`), false);
     },

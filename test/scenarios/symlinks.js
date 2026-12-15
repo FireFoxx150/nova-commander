@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // removeEscapingLinks (main.js): after extraction, any symlink that is absolute or points outside the
 // extracted folder is deleted and reported. Exercised through arc:extract, the only caller.
 const assert = require('node:assert/strict');
@@ -24,7 +25,7 @@ module.exports = [
 
       const out = path.join(d, 'out');
       fs.mkdirSync(out);
-      const r = await c.js(`return api.archive.extract({ id: 'links-tar', archive: ${JSON.stringify(archive)}, destDir: ${JSON.stringify(out)}, mode: 'folder' });`);
+      const r = await c.js(`return api.archive.extract({ id: 'links-tar', archive: ${lit(archive)}, destDir: ${lit(out)}, mode: 'folder' });`);
       assert.equal(r.ok, true, r.error);
       const root = r.path;
       assert.match(r.warning, /^Skipped unsafe symlinks: /);
@@ -46,7 +47,7 @@ module.exports = [
 
       const out = path.join(d, 'out');
       fs.mkdirSync(out);
-      const r = await c.js(`return api.archive.extract({ id: 'links-zip', archive: ${JSON.stringify(archive)}, destDir: ${JSON.stringify(out)}, mode: 'folder' });`);
+      const r = await c.js(`return api.archive.extract({ id: 'links-zip', archive: ${lit(archive)}, destDir: ${lit(out)}, mode: 'folder' });`);
       assert.equal(r.ok, true, r.error);
       assert.match(r.warning, /Skipped unsafe symlink: evil/);
       assert.equal(fs.readFileSync(path.join(r.path, 'ok.txt'), 'utf8'), 'fine');

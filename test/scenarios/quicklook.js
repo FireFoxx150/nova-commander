@@ -1,8 +1,9 @@
 'use strict';
+const { lit } = require('../literal');
 // Quick Look (Space): a preview you step through with the arrow keys.
 const assert = require('node:assert/strict');
 
-const key = (c, k) => c.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true }));`);
+const key = (c, k) => c.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${lit(k)}, bubbles: true }));`);
 
 module.exports = [
   {
@@ -12,7 +13,7 @@ module.exports = [
       c.file(d, 'a.txt', 'alpha');
       c.file(d, 'b.txt', 'bravo');
       c.file(d, 'c.txt', 'charlie');
-      await c.js(`const pane = activePane(); await navigate(pane, tabOf(pane), ${JSON.stringify(d)});`);
+      await c.js(`const pane = activePane(); await navigate(pane, tabOf(pane), ${lit(d)});`);
       await c.poll(`tabOf(activePane()).columns.length > 0 && visible(tabOf(activePane()), tabOf(activePane()).columns.at(-1)).length === 3`, 'folder listed');
 
       await c.js(`quickLook();`);
@@ -34,7 +35,7 @@ module.exports = [
     name: 'quick look: does nothing in an empty folder',
     run: async (c) => {
       const d = c.dir('quicklook-empty');
-      await c.js(`const pane = activePane(); await navigate(pane, tabOf(pane), ${JSON.stringify(d)});`);
+      await c.js(`const pane = activePane(); await navigate(pane, tabOf(pane), ${lit(d)});`);
       await c.poll(`tabOf(activePane()).loaded === true`, 'folder loaded');
       await c.js(`quickLook();`);
       assert.equal(await c.js(`return !!document.querySelector('.ql');`), false);

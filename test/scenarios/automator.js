@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // File Automator: rules run top to bottom over a folder; the first matching rule decides.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -21,7 +22,7 @@ module.exports = [
         { match: '*.png', action: 'tag', target: '2', days: '7', on: true },
         { match: '*.png', action: 'copy', target: 'Old', on: true },
       ];
-      const plan = await c.js(`return automatorPlan(${JSON.stringify(entries)}, ${JSON.stringify(rules)}).map((x) => [x.e.name, x.r.action]);`);
+      const plan = await c.js(`return automatorPlan(${lit(entries)}, ${lit(rules)}).map((x) => [x.e.name, x.r.action]);`);
       assert.deepEqual(plan, [['a.jpg', 'move'], ['b.png', 'copy'], ['old.png', 'tag']]);
     },
   },
@@ -41,12 +42,12 @@ module.exports = [
       c.file(d, 'notes.txt', 'keep me');
       await c.js(`
         state.rules = [{ match: '*.jpg', action: 'move', target: 'Images', on: true }];
-        const pane = activePane(); await navigate(pane, tabOf(pane), ${JSON.stringify(d)});
+        const pane = activePane(); await navigate(pane, tabOf(pane), ${lit(d)});
       `);
       await c.poll(`tabOf(activePane()).loaded === true`, 'folder loaded');
       await c.js(`
-        const res = await api.list(${JSON.stringify(d)});
-        fileAutomator(${JSON.stringify(d)}, res.entries);
+        const res = await api.list(${lit(d)});
+        fileAutomator(${lit(d)}, res.entries);
       `);
       await c.poll(`document.querySelector('.fa-plan')?.textContent.includes('a.jpg')`, 'plan shown');
       await c.js(`document.querySelector('[data-submit]').click();`);

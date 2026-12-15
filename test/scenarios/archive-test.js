@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // "Test archive" (arc:test): checks integrity without extracting. Good and damaged archives, per tool.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -6,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const hasCmd = (cmd) => { try { execFileSync('which', [cmd], { stdio: 'ignore' }); return true; } catch { return false; } };
-const call = (c, fn, args) => c.js(`return api.archive.${fn}(${JSON.stringify(args)});`);
+const call = (c, fn, args) => c.js(`return api.archive.${fn}(${lit(args)});`);
 const sourceTree = (c, name) => {
   const d = c.dir(name);
   c.file(d, 'src/hello.txt', 'hello archive');
