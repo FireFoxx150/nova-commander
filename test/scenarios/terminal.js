@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // Terminal panel: a shell started in the current folder, the cd button, and hiding the panel.
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -21,8 +22,8 @@ const waitForText = async (c, want, label) => {
   throw new Error(`timed out waiting for ${label}; screen was:\n${text.slice(-600)}`);
 };
 const openIn = async (c, dir) => {
-  await c.js(`const pane = activePane(); await navigate(pane, tabOf(pane), ${JSON.stringify(dir)});`);
-  await c.poll(`tabOf(activePane()).loaded === true && tabOf(activePane()).columns.at(-1).path === ${JSON.stringify(dir)}`, 'folder loaded');
+  await c.js(`const pane = activePane(); await navigate(pane, tabOf(pane), ${lit(dir)});`);
+  await c.poll(`tabOf(activePane()).loaded === true && tabOf(activePane()).columns.at(-1).path === ${lit(dir)}`, 'folder loaded');
 };
 
 module.exports = [

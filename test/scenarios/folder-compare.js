@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // Folder compare between the two dual panes: marks, jumps and selection for copy. Runs the real renderer and main process.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -30,7 +31,7 @@ module.exports = [
       c.file(L, 'tree/inner.txt', 'a');
       c.file(R, 'tree/inner.txt', 'bb');
 
-      await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${JSON.stringify(L)}); await navigate(p1, tabOf(p1), ${JSON.stringify(R)}); toggleFolderCompare();`);
+      await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${lit(L)}); await navigate(p1, tabOf(p1), ${lit(R)}); toggleFolderCompare();`);
       await c.poll(`folderCmp && folderCmp.marks && document.querySelector('.row.fc-only')`, 'folder marks drawn');
 
       const rowClasses = (i) => c.js(`return Object.fromEntries([...state.panes[${i}].el.querySelectorAll('.row[data-path]')].map((r) => [r.dataset.path.split('/').pop(), [...r.classList].filter((x) => x.startsWith('fc-')).join(' ')]));`);
@@ -64,7 +65,7 @@ module.exports = [
       c.file(L, 'd-same.txt', 'same');
       c.file(R, 'd-same.txt', 'same');
 
-      await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${JSON.stringify(L)}); await navigate(p1, tabOf(p1), ${JSON.stringify(R)}); state.folderCompare = true; state.folderContent = false; folderCmp = null; renderPane(p0); renderPane(p1);`);
+      await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${lit(L)}); await navigate(p1, tabOf(p1), ${lit(R)}); state.folderCompare = true; state.folderContent = false; folderCmp = null; renderPane(p0); renderPane(p1);`);
       await c.poll(`folderCmp && folderCmp.marks`, 'marks loaded');
 
       // Left pane marks: a-only.txt (only here) and b-size.txt (differs). d-same.txt is not marked.
@@ -98,7 +99,7 @@ module.exports = [
       fs.utimesSync(path.join(L, 'equal.txt'), same, same);
 
       try {
-        await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${JSON.stringify(L)}); await navigate(p1, tabOf(p1), ${JSON.stringify(R)}); state.folderCompare = true; state.folderContent = false; folderCmp = null; renderPane(p0); renderPane(p1);`);
+        await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${lit(L)}); await navigate(p1, tabOf(p1), ${lit(R)}); state.folderCompare = true; state.folderContent = false; folderCmp = null; renderPane(p0); renderPane(p1);`);
         await c.poll(`folderCmp && folderCmp.marks`, 'marks loaded');
         assert.equal(await c.js(`return folderCmp.marks.get('bytes.txt') || '';`), '');
 
@@ -122,14 +123,14 @@ module.exports = [
       fs.utimesSync(old, hourAgo, hourAgo);
 
       try {
-        await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${JSON.stringify(L)}); await navigate(p1, tabOf(p1), ${JSON.stringify(R)}); state.folderCompare = true; state.folderContent = false; folderCmp = null; renderPane(p0); renderPane(p1);`);
+        await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${lit(L)}); await navigate(p1, tabOf(p1), ${lit(R)}); state.folderCompare = true; state.folderContent = false; folderCmp = null; renderPane(p0); renderPane(p1);`);
         await c.poll(`folderCmp && folderCmp.marks && folderCmp.marks.get('copied.txt') === 'left'`, 'copied.txt marked as only on the left');
 
         await c.js(`selectDifferences(state.panes[0]);`);
         const picked = await c.js(`return [...tabOf(state.panes[0]).columns.at(-1).sel];`);
         assert.deepEqual(picked, [old]);
 
-        await c.js(`window.__copyDone = null; queueOp({ mode: 'copy', paths: [${JSON.stringify(old)}], destDir: ${JSON.stringify(R)} }).then((r) => { window.__copyDone = r; });`);
+        await c.js(`window.__copyDone = null; queueOp({ mode: 'copy', paths: [${lit(old)}], destDir: ${lit(R)} }).then((r) => { window.__copyDone = r; });`);
         await c.poll(`window.__copyDone`, 'copy finished');
         assert.equal(await c.js(`return window.__copyDone.errors.length;`), 0);
         const copied = path.join(R, 'copied.txt');
@@ -152,7 +153,7 @@ module.exports = [
       c.file(src, 'changed.txt', 'longer');
       c.file(dst, 'changed.txt', 'x');
       c.file(dst, 'gone.txt', 'g');
-      const plan = await c.js(`const p = await api.syncPlan(${JSON.stringify(src)}, ${JSON.stringify(dst)}, true); return p.actions.map((a) => [a.type, a.rel]);`);
+      const plan = await c.js(`const p = await api.syncPlan(${lit(src)}, ${lit(dst)}, true); return p.actions.map((a) => [a.type, a.rel]);`);
       assert.deepEqual(plan, [['copy', 'new.txt'], ['update', 'changed.txt'], ['delete', 'gone.txt']]);
     },
   },

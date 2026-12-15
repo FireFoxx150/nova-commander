@@ -1,4 +1,5 @@
 'use strict';
+const { lit } = require('../literal');
 // Formats added to the archive browser: .tar.lz / .tlz (lzip), .tar.lzo (lzop), .zipx. Each one is listed,
 // extracted and tested through the real arc:* handlers. Bare .lz and .lzo stay unlisted (7-Zip can't read them).
 const assert = require('node:assert/strict');
@@ -7,8 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const hasCmd = (cmd) => { try { execFileSync('which', [cmd], { stdio: 'ignore' }); return true; } catch { return false; } };
-const call = (c, fn, args) => c.js(`return api.archive.${fn}(${JSON.stringify(args)});`);
-const isArchive = (c, name) => c.js(`return isArchive({ name: ${JSON.stringify(name)}, isDir: false });`);
+const call = (c, fn, args) => c.js(`return api.archive.${fn}(${lit(args)});`);
+const isArchive = (c, name) => c.js(`return isArchive({ name: ${lit(name)}, isDir: false });`);
 
 // A small tree with a plain file and an unsafe symlink (absolute target), so a tar-based format is checked for the link too.
 function treeWithLink(c, name) {
