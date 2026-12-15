@@ -1203,7 +1203,7 @@ function tool(cmd) {
 }
 const sevenZip = () => tool('7zz') || tool('7z') || tool('7za');
 
-const TAR_RE = /\.(tar|tar\.(gz|bz2|xz|zst|lz4|lzma|lz|z)|tgz|tbz2?|txz|tzst|tlz)$/i;
+const TAR_RE = /\.(tar|tar\.(gz|bz2|xz|zst|lz4|lzma|lz|lzo|z)|tgz|tbz2?|txz|tzst|tlz)$/i;
 // Passwords go to 7-Zip on stdin, never on the command line (where `ps` would show them):
 // for x/l it prompts only when the archive is encrypted; an empty stdin then fails fast.
 const pwInput = (password) => (password != null ? `${password}\n` : '');
@@ -1251,6 +1251,14 @@ function toolError(out, code) {
   return (err.length ? err.slice(-2).join(' — ') : lines.at(-1)) || `exit code ${code}`;
 }
 const needsPassword = (out) => /wrong password|encrypted|enter password/i.test(out);
+// The first error in a tool's output. Skips 7-Zip's "ERROR: <archive>" header line and its totals, and drops
+// the "ERROR:" prefix so the reason reads on its own ("Headers Error : src/a.txt").
+function firstError(out, code) {
+  const lines = out.replace(/[\b\r]/g, '\n').split('\n').map((l) => l.trim().replace(/^(Open )?ERROR:\s*/, '')).filter(Boolean);
+  const totals = /^(Sub items |Archives with )?Errors?\b:?\s*\d*$|^ERRORS:?$/i;
+  const first = lines.find((l) => /error|cannot|can't|unexpected|not recoverable|does not look|wrong|crc|unsupported/i.test(l) && !totals.test(l));
+  return first || lines.at(-1) || `exit code ${code}`;
+}
 // Defence in depth: whatever the extractor allowed, drop every symlink in the extracted folder that is absolute
 // or resolves outside it, so no link can reach past the destination later. Returns the removed paths.
 async function removeEscapingLinks(root) {
@@ -1363,6 +1371,30 @@ ipcMain.handle('arc:compress', async (ev, { id, sources, destDir, name, format, 
     return { ok: false, error: toolError(r.out, r.code) };
   }
   return ok({ path: out });
+});
+
+// Output buffer for a test run: big enough to keep the errors that come at the end of a long tar listing.
+const TEST_KEEP = 16 * 1024 * 1024;
+// Checks an archive's integrity without extracting it. Nothing is written to disk.
+// tar -tf and zstd -t read the whole stream, so a truncated or corrupt compressed file fails here.
+ipcMain.handle('arc:test', async (_, { id, archive, password }) => {
+  const name = path.basename(archive);
+  let r;
+  if (TAR_RE.test(name)) {
+    if (!tool('tar')) return { ok: false, error: 'tar is not installed' };
+    r = await run(id, 'tar', ['-tf', archive], { keep: TEST_KEEP });
+  } else if (/\.zst$/i.test(name)) {
+    if (!tool('zstd')) return { ok: false, error: 'zstd is not installed' };
+    r = await run(id, 'zstd', ['-t', '-q', archive], { keep: TEST_KEEP });
+  } else {
+    const sz = sevenZip();
+    if (!sz) return { ok: false, error: '7-Zip is not installed (package 7zip or p7zip-full)' };
+    r = await run(id, sz, ['t', '--', archive], { keep: TEST_KEEP, input: pwInput(password) });
+  }
+  if (r.cancelled) return { ok: false, cancelled: true };
+  if (r.code === 0) return ok();
+  if (needsPassword(r.out) || (password == null && /break signaled/i.test(r.out))) return { ok: false, needPassword: true, error: password != null ? 'Wrong password' : 'This archive is password protected' };
+  return { ok: false, error: firstError(r.out, r.code) };
 });
 
 ipcMain.handle('arc:list', async (_, archive, password) => {

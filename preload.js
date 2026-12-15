@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld('api', {
   onTags: (fn) => ipcRenderer.on('tags:changed', (_, t) => fn(t)),
   archive: {
     extract: (opts) => invoke('arc:extract', opts),
+    test: (opts) => invoke('arc:test', opts),
     compress: (opts) => invoke('arc:compress', opts),
     list: (p, password) => invoke('arc:list', p, password),
     edit: (opts) => invoke('arc:edit', opts),

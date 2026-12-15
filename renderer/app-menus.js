@@ -104,6 +104,7 @@ function archiveItems(paths, dir, get) {
   if (archives.length) {
     items.push({ label: 'Extract here', icon: 'unarchive', act: () => extractArchives(archives, dir, 'here') });
     items.push({ label: archives.length === 1 ? `Extract to “${archiveBase(P.basename(archives[0]))}/”` : 'Extract each to its own folder', icon: 'unarchive', act: () => extractArchives(archives, dir, 'folder') });
+    items.push({ label: archives.length === 1 ? 'Test archive' : 'Test archives', icon: 'shield', act: () => testArchives(archives) });
     if (archives.length === 1 && paths.length === 1) items.push({ label: 'Browse archive…', icon: 'search', act: () => browseArchive(archives[0], dir) });
   }
   items.push({ label: `Compress to “${archiveName(paths, dir)}.zip”`, icon: 'archive', act: () => compress(paths, dir, true) });

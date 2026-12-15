@@ -7,6 +7,8 @@ module.exports = [
   ...require('./automator'),
   ...require('./operations'),
   ...require('./archives'),
+  ...require('./archive-test'),
+  ...require('./archive-formats'),
   ...require('./symlinks'),
   ...require('./folder-compare'),
   ...require('./saved-searches'),

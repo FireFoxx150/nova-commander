@@ -3,7 +3,8 @@
 /* =========================================================
  * Archives
  * ======================================================= */
-const ARCHIVE_RE = /\.(zip|7z|rar|jar|apk|iso|cab|deb|rpm|cpio|wim|gz|bz2|xz|zst|lzma|tar|tgz|tbz2?|txz|tzst)$/i;
+// tar.lz / tar.lzo / tlz are tar files and go through tar (lzip, lzop); bare .lz and .lzo are not listed, since 7-Zip can't read them.
+const ARCHIVE_RE = /\.(zip|zipx|7z|rar|jar|apk|iso|cab|deb|rpm|cpio|wim|gz|bz2|xz|zst|lzma|tar|tar\.lz|tar\.lzo|tlz|tgz|tbz2?|txz|tzst)$/i;
 const isArchive = (e) => !!e && !e.isDir && ARCHIVE_RE.test(e.name);
 function archiveBase(name) {
   const m = name.match(/\.tar\.\w+$/i) || name.match(/\.[^.]+$/);
@@ -44,6 +45,28 @@ async function extractArchives(paths, destDir, mode, entries = null) {
     }
   }
   await refreshDir(destDir);
+}
+
+// Checks each archive without extracting it, and reports OK or the first error. Asks for a password when one is needed.
+async function testArchives(paths) {
+  for (const p of paths) {
+    let password = null;
+    for (;;) {
+      const id = `t${++jobSeq}`;
+      const task = taskToast(id, `Testing “${P.basename(p)}”…`, () => api.archive.cancel(id));
+      const r = await api.archive.test({ id, archive: p, password });
+      task.close();
+      if (r.ok) { toast(`“${P.basename(p)}” is OK`, 'success'); break; }
+      if (r.cancelled) { toast('Test cancelled'); break; }
+      if (r.needPassword) {
+        password = await promptDialog({ title: `Password for “${P.basename(p)}”`, body: r.error, password: true, confirm: 'Test' });
+        if (password == null) break;
+        continue;
+      }
+      toast(`“${P.basename(p)}” is damaged — ${r.error}`, 'error', { timeout: 8000 });
+      break;
+    }
+  }
 }
 
 const FORMATS = [['zip', '.zip'], ['7z', '.7z'], ['tar.gz', '.tar.gz'], ['tar.xz', '.tar.xz'], ['tar.zst', '.tar.zst'], ['tar', '.tar']];
