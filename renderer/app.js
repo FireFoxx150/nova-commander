@@ -122,7 +122,7 @@ const DEFAULT_SETTINGS = {
   columns: { ext: true, age: true, mtime: true, ctime: false, size: true, dims: false, taken: false, duration: false, tag: false },
 };
 // Shared between windows (stored in window 1's record); everything else is per window.
-const SHARED_KEYS = ['settings', 'favGroups', 'recent', 'dropList', 'savedWindows', 'tabSets', 'notes', 'folderBg', 'folderIcons', 'typeIcons', 'todos', 'recentDest', 'collapsed', 'rules', 'theme', 'showHidden', 'compare'];
+const SHARED_KEYS = ['settings', 'favGroups', 'recent', 'dropList', 'savedWindows', 'tabSets', 'notes', 'folderBg', 'folderIcons', 'typeIcons', 'todos', 'recentDest', 'collapsed', 'rules', 'theme', 'showHidden', 'compare', 'autoMountDrives'];
 const QUERY = new URLSearchParams(location.search);
 const MAIN_WIN = (QUERY.get('w') || '1') === '1';
 
@@ -154,6 +154,7 @@ const state = {
   undo: [],
   places: [],
   drives: [],
+  autoMountDrives: [], // filesystem UUIDs of drives to mount at startup
   templatesDir: '',
   tags: {}, // path -> TAGS index
   user: P.basename(HOME),
@@ -1182,7 +1183,7 @@ function renderSidebar() {
     let body = '';
     for (const d of state.drives) {
       if (d.unmounted) {
-        body += `<div class="sb-drive is-unmounted" data-mount="${esc(d.dev)}" title="${esc(d.dev)} — click to mount">
+        body += `<div class="sb-drive is-unmounted" data-mount-dev="${esc(d.dev)}" title="${esc(d.dev)} — click to mount">
         <span class="d-icon">${line('drive')}</span>
         <span class="d-name">${esc(d.name)}</span>
         <span class="d-free">Not mounted</span>
@@ -1279,6 +1280,62 @@ async function mountDrive(dev) {
   } catch (err) {
     toast(`Couldn't mount ${dev}: ${err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'error');
   }
+}
+const errText = (err) => err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+// Menu entries for a drive: mount or unmount it, and whether it opens at startup. `d` is an entry from state.drives.
+function driveItems(d) {
+  const items = [];
+  if (d.unmounted) items.push({ label: 'Mount', icon: 'drive', act: () => mountDrive(d.dev) });
+  else if (/^\/(media|mnt|run\/media)\//.test(d.path)) {
+    items.push({ label: 'Unmount', icon: 'eject', act: () => ejectDrive(d, false) });
+    items.push({ label: 'Safely remove', icon: 'eject', act: () => ejectDrive(d, true) });
+  }
+  if (d.uuid) {
+    const on = state.autoMountDrives.includes(d.uuid);
+    items.push({ label: on ? 'Stop mounting at startup' : 'Mount at startup', icon: 'drive', act: () => toggleAutoMount(d) });
+  }
+  return items;
+}
+async function ejectDrive(d, powerOff) {
+  const ok = await confirmDialog({
+    title: powerOff ? `Safely remove “${d.name}”?` : `Unmount “${d.name}”?`,
+    body: powerOff ? 'Unmounts the drive and powers it off so it can be unplugged. Anything still copying to or from it will fail.' : 'Unmounts the drive. Anything still copying to or from it will fail.',
+    confirm: powerOff ? 'Safely remove' : 'Unmount',
+  });
+  if (!ok) return;
+  // Move any tab inside the drive back to Home first, or the unmount fails as busy.
+  for (const pane of state.panes) {
+    for (const tab of pane.tabs) {
+      const dir = currentDir(tab);
+      if (dir === d.path || dir.startsWith(d.path + '/')) await navigate(pane, tab, HOME, { push: false });
+    }
+  }
+  try {
+    await api.unmountDrive(d.path, { powerOff });
+    toast(powerOff ? `“${d.name}” is safe to unplug` : `Unmounted “${d.name}”`);
+  } catch (err) {
+    toast(`Couldn't ${powerOff ? 'remove' : 'unmount'} “${d.name}”: ${errText(err)}`, 'error');
+  }
+  await loadPlaces();
+}
+function toggleAutoMount(d) {
+  const on = state.autoMountDrives.includes(d.uuid);
+  state.autoMountDrives = on ? state.autoMountDrives.filter((u) => u !== d.uuid) : [...state.autoMountDrives, d.uuid];
+  saveState();
+  toast(on ? `“${d.name}” won’t mount at startup` : `“${d.name}” will mount at startup`);
+}
+// At startup, mount the drives the user chose to open automatically, if they are plugged in and not mounted yet.
+async function autoMountDrives() {
+  const failed = [];
+  let tried = false;
+  for (const uuid of state.autoMountDrives) {
+    const d = state.drives.find((x) => x.unmounted && x.uuid === uuid);
+    if (!d) continue;
+    tried = true;
+    try { await api.mountDrive(d.dev); } catch (err) { failed.push(d.name); }
+  }
+  if (failed.length) toast(`Couldn't mount at startup: ${failed.join(', ')}`, 'error');
+  if (tried) await loadPlaces();
 }
 async function loadPlaces() {
   const r = await api.places();
@@ -3759,8 +3816,8 @@ function bindChrome() {
     if (dli) { locate(dli.dataset.dlItem); return; }
     const treeTg = e.target.closest('[data-tree-toggle]');
     if (treeTg) { toggleTree(treeTg.dataset.treeToggle); return; }
-    const mt = e.target.closest('[data-mount]');
-    if (mt) { mountDrive(mt.dataset.mount); return; }
+    const mt = e.target.closest('[data-mount-dev]');
+    if (mt) { mountDrive(mt.dataset.mountDev); return; }
     const it = e.target.closest('[data-nav]');
     if (!it) return;
     const pane = activePane();
@@ -3773,6 +3830,13 @@ function bindChrome() {
   sb.addEventListener('contextmenu', (e) => {
     const cl = e.target.closest('[data-cloud]');
     if (cl) { e.preventDefault(); cloudMenu(cl.dataset.cloud, cl.dataset.mounted === '1', e.clientX, e.clientY); return; }
+    const ud = e.target.closest('[data-mount-dev]');
+    if (ud) {
+      e.preventDefault();
+      const d = state.drives.find((x) => x.unmounted && x.dev === ud.dataset.mountDev);
+      if (d) showMenu(e.clientX, e.clientY, driveItems(d));
+      return;
+    }
     const head = e.target.closest('[data-group-head]');
     if (head) {
       e.preventDefault();
@@ -3816,6 +3880,8 @@ function bindChrome() {
       items.push('-', { label: 'Add to Favorites', icon: 'star', act: () => addFavorites([p]) });
       items.push({ label: 'Remove from Recent', icon: 'x', act: () => { state.recent = state.recent.filter((x) => x !== p); sidebarChanged(); } });
     } else items.push('-', { label: 'Add to Favorites', icon: 'star', act: () => addFavorites([p]) });
+    const drv = it.classList.contains('sb-drive') && state.drives.find((x) => !x.unmounted && x.path === p);
+    if (drv) items.push('-', ...driveItems(drv));
     showMenu(e.clientX, e.clientY, items);
   });
 
@@ -3858,6 +3924,7 @@ function bindChrome() {
   }, true);
   window.addEventListener('focus', () => { loadPlaces(); refreshCloud(); refreshTree(); });
   api.cloud.onChanged(() => refreshCloud());
+  api.onDrivesChanged(() => loadPlaces());
   // Keep the age badges current.
   setInterval(() => { for (const p of visiblePanes()) if (!p.renaming && !drag) renderBody(p); }, 60000);
 }
@@ -3873,7 +3940,7 @@ async function init() {
       const layout = (saved.savedWindows || []).find((w) => w.name === QUERY.get('saved'));
       Object.assign(saved, { dual: true, info: false, split: 0.5, active: 0, panes: null }, layout || {});
     }
-    for (const k of ['savedWindows', 'tabSets', 'notes', 'folderBg', 'folderIcons', 'typeIcons', 'todos', 'recentDest', 'collapsed', 'rules']) if (saved[k]) state[k] = saved[k];
+    for (const k of ['savedWindows', 'tabSets', 'notes', 'folderBg', 'folderIcons', 'typeIcons', 'todos', 'recentDest', 'collapsed', 'rules', 'autoMountDrives']) if (saved[k]) state[k] = saved[k];
     syncIcons();
     state.dual = saved.dual ?? true;
     state.info = saved.info ?? true;
@@ -3899,6 +3966,7 @@ async function init() {
   updateUndoBtn();
 
   const [, tags] = await Promise.all([loadPlaces(), api.tags()]);
+  if (MAIN_WIN) autoMountDrives();
   state.tags = tags || {};
   const downloads = state.places.find((p) => p.id === 'downloads')?.path || HOME;
   for (let i = 0; i < 2; i++) {

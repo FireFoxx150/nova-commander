@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('api', {
   preview: (p, maxKB) => invoke('fs:preview', p, maxKB),
   places: () => invoke('sys:places'),
   mountDrive: (dev) => invoke('sys:mountDrive', dev),
+  unmountDrive: (mountpoint, opts) => invoke('sys:unmountDrive', mountpoint, opts),
+  onDrivesChanged: (fn) => ipcRenderer.on('drives:changed', () => fn()),
   watch: (dirs) => ipcRenderer.send('fs:watch', dirs),
   onChanged: (fn) => ipcRenderer.on('fs:changed', (_, dir) => fn(dir)),
   onProgress: (fn) => ipcRenderer.on('op:progress', (_, d) => fn(d)),

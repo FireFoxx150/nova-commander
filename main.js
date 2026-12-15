@@ -90,6 +90,7 @@ app.whenReady().then(() => {
   // Nothing in Nova needs camera, microphone, location, notifications…: refuse them all.
   require('electron').session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   loadTags();
+  startDriveWatch();
   const p = pathFromArgv(process.argv);
   createWindow(p ? { path: p } : {});
 });
@@ -1063,6 +1064,13 @@ ipcMain.handle('sys:places', async () => {
 
   const drives = [];
   const labels = driveLabels();
+  // lsblk knows every block device: its UUID (stable across replugs), its mount state, and its filesystem.
+  const blocks = new Map();
+  try {
+    const lb = JSON.parse(spawnSync('lsblk', ['-J', '-b', '-o', 'NAME,PATH,FSTYPE,MOUNTPOINT,MOUNTPOINTS,TYPE,SIZE,LABEL,UUID'], { encoding: 'utf8' }).stdout || '{}');
+    const walk = (devs) => (devs || []).flatMap((d) => [d, ...walk(d.children)]);
+    for (const d of walk(lb.blockdevices)) blocks.set(d.path, d);
+  } catch { /* lsblk is optional */ }
   try {
     const mounts = fs.readFileSync('/proc/mounts', 'utf8').split('\n');
     const seen = new Set();
@@ -1079,21 +1087,17 @@ ipcMain.handle('sys:places', async () => {
       try { label = labels.get(fs.realpathSync(dev)); } catch { /* not a block device */ }
       // Unlabelled drives get Nemo's "<size> Volume" name (decimal units, like Nemo).
       const volName = total ? `${(total / 1e12 >= 1 ? (total / 1e12).toFixed(1) + ' TB' : Math.round(total / 1e9) + ' GB')} Volume` : path.basename(point);
-      drives.push({ name: label || (point === '/' ? 'File System' : volName), path: point, total, free, removable: point !== '/' && point !== '/home' });
+      drives.push({ name: label || (point === '/' ? 'File System' : volName), path: point, dev, uuid: blocks.get(dev)?.uuid || null, total, free, removable: point !== '/' && point !== '/home' });
     }
   } catch { drives.push({ name: 'File System', path: '/', total: 0, free: 0 }); }
   // Partitions that have a filesystem but aren't mounted yet: listed so the sidebar can mount them on click.
-  try {
-    const lb = JSON.parse(spawnSync('lsblk', ['-J', '-b', '-o', 'NAME,PATH,FSTYPE,MOUNTPOINT,MOUNTPOINTS,TYPE,SIZE,LABEL'], { encoding: 'utf8' }).stdout || '{}');
-    const walk = (devs) => (devs || []).flatMap((d) => [d, ...walk(d.children)]);
-    for (const d of walk(lb.blockdevices)) {
-      const mounted = d.mountpoint || (d.mountpoints || []).some(Boolean);
-      if (d.type !== 'part' || !d.fstype || mounted || /^(swap|crypto_LUKS|LVM2_member)$/.test(d.fstype)) continue;
-      const gb = d.size / 1e9;
-      const size = gb >= 1000 ? (gb / 1000).toFixed(1) + ' TB' : Math.round(gb) + ' GB';
-      drives.push({ name: d.label || `${size} Volume`, path: d.path, dev: d.path, unmounted: true, total: 0, free: 0, removable: false });
-    }
-  } catch { /* lsblk is optional */ }
+  for (const d of blocks.values()) {
+    const mounted = d.mountpoint || (d.mountpoints || []).some(Boolean);
+    if (d.type !== 'part' || !d.fstype || mounted || /^(swap|crypto_LUKS|LVM2_member)$/.test(d.fstype)) continue;
+    const gb = d.size / 1e9;
+    const size = gb >= 1000 ? (gb / 1000).toFixed(1) + ' TB' : Math.round(gb) + ' GB';
+    drives.push({ name: d.label || `${size} Volume`, path: d.path, dev: d.path, uuid: d.uuid || null, unmounted: true, total: 0, free: 0, removable: false });
+  }
   return { home, user: os.userInfo().username, places, drives };
 });
 
@@ -1103,6 +1107,59 @@ ipcMain.handle('sys:mountDrive', async (_, dev) => {
   const m = /\bat (.+?)\.?\s*$/m.exec(r.stdout || '');
   if (r.status !== 0 || !m) throw new Error((r.stderr || r.stdout || 'Mount failed').trim());
   return m[1];
+});
+
+// Only removable-style mounts can be unmounted or powered off from the sidebar: never /, /home or system paths.
+const REMOVABLE_MOUNT = /^\/(media|mnt|run\/media)\//;
+const mountedDevice = (point) => {
+  for (const line of fs.readFileSync('/proc/mounts', 'utf8').split('\n')) {
+    const [dev, mnt] = line.split(' ');
+    if (mnt && mnt.replace(/\\040/g, ' ') === point) return dev;
+  }
+  return null;
+};
+const parentDisk = (dev) => spawnSync('lsblk', ['-no', 'PKNAME', dev], { encoding: 'utf8' }).stdout.trim();
+ipcMain.handle('sys:unmountDrive', async (_, mountpoint, { powerOff } = {}) => {
+  if (typeof mountpoint !== 'string' || !REMOVABLE_MOUNT.test(mountpoint)) throw new Error('Not a removable drive');
+  const dev = mountedDevice(mountpoint);
+  if (!dev || !/^\/dev\/[a-z0-9]+$/i.test(dev)) throw new Error('Not mounted');
+  const r = spawnSync('udisksctl', ['unmount', '-b', dev], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error((r.stderr || r.stdout || 'Unmount failed').trim());
+  if (!powerOff) return;
+  const disk = parentDisk(dev);
+  if (!/^[a-z0-9]+$/i.test(disk)) throw new Error(`Could not find the drive holding ${dev}`);
+  const rootDev = mountedDevice('/');
+  if (rootDev && parentDisk(rootDev) === disk) throw new Error('That drive holds the system, so it can’t be powered off');
+  const p = spawnSync('udisksctl', ['power-off', '-b', `/dev/${disk}`], { encoding: 'utf8' });
+  if (p.status !== 0) throw new Error((p.stderr || p.stdout || 'Power-off failed').trim());
+});
+
+// Tell every window when drives come or go. udisksctl monitor reports block-device changes as they happen;
+// if it can't run, poll the mount table and block list every few seconds instead.
+let driveMonitor = null, drivePoll = null, driveT = null, driveSig = '';
+function driveChanged() {
+  clearTimeout(driveT);
+  driveT = setTimeout(() => send('drives:changed'), 300);
+}
+function driveSignature() {
+  try { return fs.readFileSync('/proc/mounts', 'utf8') + spawnSync('lsblk', ['-J', '-o', 'PATH,MOUNTPOINT,FSTYPE,UUID'], { encoding: 'utf8' }).stdout; } catch { return ''; }
+}
+function startDrivePolling() {
+  if (drivePoll) return;
+  driveSig = driveSignature();
+  drivePoll = setInterval(() => { const s = driveSignature(); if (s !== driveSig) { driveSig = s; driveChanged(); } }, 5000);
+}
+function startDriveWatch() {
+  try {
+    driveMonitor = spawn('udisksctl', ['monitor'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return startDrivePolling(); }
+  driveMonitor.on('error', startDrivePolling);
+  driveMonitor.on('exit', () => { driveMonitor = null; if (!quitting) startDrivePolling(); });
+  driveMonitor.stdout.on('data', (buf) => { if (buf.includes('/org/freedesktop/UDisks2/block_devices/')) driveChanged(); });
+}
+app.on('before-quit', () => {
+  if (driveMonitor) driveMonitor.kill();
+  clearInterval(drivePoll);
 });
 
 /* ---------------- archives ---------------- */
@@ -1167,6 +1224,13 @@ function toolError(out, code) {
   return (err.length ? err.slice(-2).join(' — ') : lines.at(-1)) || `exit code ${code}`;
 }
 const needsPassword = (out) => /wrong password|encrypted|enter password/i.test(out);
+// 7-Zip prints "ERROR: Dangerous link path was ignored : <link> : <target>" for each symlink it refuses.
+// Returns the refused link names when those are the only errors, otherwise null.
+function unsafeLinksOnly(out) {
+  const errors = out.replace(/[\b\r]/g, '\n').split('\n').map((l) => l.trim()).filter((l) => /^ERROR:/i.test(l));
+  if (!errors.length || !errors.every((l) => /Dangerous link path was ignored/i.test(l))) return null;
+  return errors.map((l) => l.match(/ignored : (.+?) : /)?.[1] || l);
+}
 
 // `entries` (paths inside the archive) limits extraction to those items and their contents.
 ipcMain.handle('arc:extract', async (ev, { id, archive, destDir, mode, password, entries }) => {
@@ -1189,7 +1253,9 @@ ipcMain.handle('arc:extract', async (ev, { id, archive, destDir, mode, password,
     r = await run(id, sz, ['x', '-y', '-bsp1', '-bso0', `-o${tmp}`, '--', archive, ...pick], { onData: percentReporter(id, ev.sender), input: pwInput(password) });
   }
   // 7-Zip exit code 1 is a warning (e.g. some files skipped); the rest still extracted.
-  if (r.cancelled || r.code < 0 || r.code > 1) {
+  // Exit code 2 with only "Dangerous link" errors means it skipped unsafe symlinks: also a warning.
+  const skippedLinks = r.code === 2 ? unsafeLinksOnly(r.out) : null;
+  if (r.cancelled || r.code < 0 || (r.code > 1 && !skippedLinks)) {
     await cleanup();
     if (r.cancelled) return { ok: false, cancelled: true };
     // With no password on stdin, 7-Zip's prompt hits end-of-input and reports "Break signaled".
@@ -1215,7 +1281,8 @@ ipcMain.handle('arc:extract', async (ev, { id, archive, destDir, mode, password,
       if (await exists(dest)) dest = await uniqueName(destDir, base, true, false);
       await fsp.rename(tmp, dest);
     }
-    return ok({ path: dest, warning: r.code === 1 ? toolError(r.out, r.code) : null });
+    const warning = skippedLinks ? `Skipped unsafe symlink${skippedLinks.length > 1 ? 's' : ''}: ${skippedLinks.join(', ')}` : r.code === 1 ? toolError(r.out, r.code) : null;
+    return ok({ path: dest, warning });
   } catch (e) { await cleanup(); return fail(e); }
 });
 
