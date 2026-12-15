@@ -6,6 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test test/run.test.js",
     "build:deb": "bash build/build-deb.sh"
   },
   "devDependencies": {

@@ -1246,7 +1246,8 @@ async function removeEscapingLinks(root) {
 // 7-Zip prints "ERROR: Dangerous link path was ignored : <link> : <target>" for each symlink it refuses.
 // Returns the refused link names when those are the only errors, otherwise null.
 function unsafeLinksOnly(out) {
-  const errors = out.replace(/[\b\r]/g, '\n').split('\n').map((l) => l.trim()).filter((l) => /^ERROR:/i.test(l));
+  // 7-Zip can print an error on the same line as a progress percentage ("73% 1ERROR: ..."), so match "ERROR:" anywhere.
+  const errors = out.replace(/[\b\r]/g, '\n').split('\n').map((l) => l.trim()).filter((l) => /ERROR:/i.test(l)).map((l) => l.slice(l.search(/ERROR:/i)));
   if (!errors.length || !errors.every((l) => /Dangerous link path was ignored/i.test(l))) return null;
   return errors.map((l) => l.match(/ignored : (.+?) : /)?.[1] || l);
 }

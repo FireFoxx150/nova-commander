@@ -1,0 +1,12 @@
+'use strict';
+// Every scenario, in run order. Each one is { name, run(ctx) }; see test/harness.js for ctx.
+module.exports = [
+  ...require('./viewer'),
+  ...require('./quicklook'),
+  ...require('./terminal'),
+  ...require('./automator'),
+  ...require('./operations'),
+  ...require('./archives'),
+  ...require('./symlinks'),
+  ...require('./drives'),
+];
