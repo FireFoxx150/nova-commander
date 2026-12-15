@@ -53,6 +53,7 @@ function buildPane(pane) {
         <button class="s-opt s-cycle" data-cycle="minSize" title="Only files at least this big"></button>
         <button class="s-opt s-cycle" data-cycle="newer" title="Only items changed within this time"></button>
         <button class="btn s-go"></button>
+        <button class="ib s-save" title="Save this search to the sidebar">${line('star')}</button>
         <button class="ib s-close" title="Close search (Esc)">${line('x')}</button>
       </div>
       <div class="s-status"></div>

@@ -47,6 +47,11 @@ function renderSidebar() {
     });
     html += sbSection(`fav:${g.name}`, g.name, body, { head: `<button class="ib" data-fav-add="${gi}" title="Add current folder to ${esc(g.name)}">${line('plus')}</button>`, attrs: `data-drop="fav:${gi}" data-group="${gi}"` });
   });
+  // Saved searches (app-search.js): clicking one runs its search again in the active pane.
+  if (state.savedSearches.length) {
+    const body = state.savedSearches.map((sv, i) => `<div class="sb-item" data-saved-search="${i}" title="${esc(sv.query)} in ${esc(P.display(sv.root))}"><span class="si-icon">${line('search')}</span><span class="si-name">${esc(sv.name)}</span></div>`).join('');
+    html += sbSection('saved-searches', 'Saved searches', body);
+  }
   // Colour tags in use, with counts; clicking one lists everything with that tag.
   const counts = {};
   for (const t of Object.values(state.tags)) counts[t] = (counts[t] || 0) + 1;

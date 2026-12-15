@@ -42,6 +42,8 @@ function bindChrome() {
     if (cl) { openCloud(cl.dataset.cloud, cl.dataset.mounted === '1'); return; }
     const tg = e.target.closest('[data-tagged]');
     if (tg) { showTagged(+tg.dataset.tagged); return; }
+    const sv = e.target.closest('[data-saved-search]');
+    if (sv) { runSavedSearch(state.savedSearches[+sv.dataset.savedSearch]); return; }
     const add = e.target.closest('[data-fav-add]');
     if (add) { addFavorites([currentDir(tabOf(activePane()))], +add.dataset.favAdd); return; }
     if (e.target.closest('[data-recent-clear]')) { state.recent = []; sidebarChanged(); return; }
@@ -72,6 +74,18 @@ function bindChrome() {
       e.preventDefault();
       const d = state.drives.find((x) => x.unmounted && x.dev === ud.dataset.mountDev);
       if (d) showMenu(e.clientX, e.clientY, driveItems(d));
+      return;
+    }
+    const saved = e.target.closest('[data-saved-search]');
+    if (saved) {
+      e.preventDefault();
+      const i = +saved.dataset.savedSearch;
+      showMenu(e.clientX, e.clientY, [
+        { label: 'Open', icon: 'open', act: () => runSavedSearch(state.savedSearches[i]) },
+        { label: 'Rename…', icon: 'rename', act: () => renameSavedSearch(i) },
+        '-',
+        { label: 'Delete', icon: 'x', danger: true, act: () => deleteSavedSearch(i) },
+      ]);
       return;
     }
     const head = e.target.closest('[data-group-head]');

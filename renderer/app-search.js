@@ -280,7 +280,8 @@ function bindSearch(pane) {
       pane.sInput.focus();
     } else if (e.target.closest('.s-go')) {
       if (s.running) api.search.cancel(s.id); else runSearch(pane);
-    } else if (e.target.closest('.s-close')) closeSearch(pane);
+    } else if (e.target.closest('.s-save')) saveCurrentSearch(pane);
+    else if (e.target.closest('.s-close')) closeSearch(pane);
   });
   const list = $('.s-list', el);
   list.addEventListener('click', (e) => {
@@ -307,3 +308,37 @@ function bindSearch(pane) {
   });
 }
 
+
+/* =========================================================
+ * Saved searches. An entry keeps the query, the filters and the folder searched, never the results.
+ * Opening one runs the search again in the active pane; nothing refreshes in the background.
+ * ======================================================= */
+const sameSearch = (a, b) => a.root === b.root && a.query === b.query && Object.keys(newSearch().opts).every((k) => a.opts[k] === b.opts[k]);
+async function saveCurrentSearch(pane) {
+  const cur = { query: pane.sInput.value.trim(), root: pane.search.root, opts: { ...pane.search.opts } };
+  if (!cur.query) { toast('Type what to search for first'); return; }
+  const dup = state.savedSearches.find((sv) => sameSearch(sv, cur));
+  if (dup) { toast(`Already saved as “${dup.name}”`); return; }
+  const name = await promptDialog({ title: 'Save search', body: `Runs again each time you open it, in ${P.display(cur.root)}.`, value: cur.query, confirm: 'Save' });
+  if (!name?.trim()) return;
+  state.savedSearches.push({ name: name.trim(), ...cur });
+  sidebarChanged();
+  toast(`Saved “${name.trim()}” to the sidebar`);
+}
+function runSavedSearch(sv, pane = activePane()) {
+  openSearch(pane, sv.root);
+  pane.search.opts = { ...newSearch().opts, ...sv.opts };
+  pane.sInput.value = sv.query;
+  runSearch(pane);
+}
+async function renameSavedSearch(i) {
+  const sv = state.savedSearches[i];
+  const name = await promptDialog({ title: 'Rename saved search', value: sv.name, confirm: 'Rename' });
+  if (!name?.trim()) return;
+  sv.name = name.trim();
+  sidebarChanged();
+}
+function deleteSavedSearch(i) {
+  state.savedSearches.splice(i, 1);
+  sidebarChanged();
+}

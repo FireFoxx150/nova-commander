@@ -22,6 +22,7 @@ async function init() {
     if (Array.isArray(saved.favGroups) && saved.favGroups.length) state.favGroups = saved.favGroups;
     else if (Array.isArray(saved.favorites)) state.favGroups = [{ name: 'Favorites', items: saved.favorites.map((p) => ({ path: p })) }]; // pre-1.2 format
     state.recent = Array.isArray(saved.recent) ? saved.recent : [];
+    state.savedSearches = Array.isArray(saved.savedSearches) ? saved.savedSearches : [];
     state.dropList = Array.isArray(saved.dropList) ? saved.dropList : [];
     if (saved.v !== STYLE_VERSION) {
       // First run with the current dark style: switch to its defaults.

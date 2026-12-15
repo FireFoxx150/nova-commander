@@ -9,5 +9,6 @@ module.exports = [
   ...require('./archives'),
   ...require('./symlinks'),
   ...require('./folder-compare'),
+  ...require('./saved-searches'),
   ...require('./drives'),
 ];

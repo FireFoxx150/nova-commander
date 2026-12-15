@@ -122,7 +122,7 @@ const DEFAULT_SETTINGS = {
   columns: { ext: true, age: true, mtime: true, ctime: false, size: true, dims: false, taken: false, duration: false, tag: false },
 };
 // Shared between windows (stored in window 1's record); everything else is per window.
-const SHARED_KEYS = ['settings', 'favGroups', 'recent', 'dropList', 'savedWindows', 'tabSets', 'notes', 'folderBg', 'folderIcons', 'typeIcons', 'todos', 'recentDest', 'collapsed', 'rules', 'theme', 'showHidden', 'compare', 'autoMountDrives'];
+const SHARED_KEYS = ['settings', 'favGroups', 'recent', 'savedSearches', 'dropList', 'savedWindows', 'tabSets', 'notes', 'folderBg', 'folderIcons', 'typeIcons', 'todos', 'recentDest', 'collapsed', 'rules', 'theme', 'showHidden', 'compare', 'autoMountDrives'];
 const QUERY = new URLSearchParams(location.search);
 const MAIN_WIN = (QUERY.get('w') || '1') === '1';
 
@@ -136,6 +136,7 @@ const state = {
   split: 0.5,
   favGroups: [{ name: 'Favorites', items: [] }], // items: { path, alias? }
   recent: [], // recently visited folders, newest first
+  savedSearches: [], // { name, root, query, opts } shown in the sidebar; re-run each time they are opened (app-search.js)
   dropList: [], // paths collected on the Drop List shelf
   savedWindows: [], // { name, dual, split, panes }
   tabSets: [], // { name, panes } tabs of both panes, opened into the current window
