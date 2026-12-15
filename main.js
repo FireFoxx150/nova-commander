@@ -806,7 +806,7 @@ ipcMain.handle('sys:openWith', async (_, file, appRef, mime, makeDefault) => {
   if (!app) return { ok: false, error: 'Unknown application' };
   if (makeDefault && mime) await run(`setdef-${Date.now()}`, 'xdg-mime', ['default', app.id, mime]);
   return new Promise((resolve) => {
-    const child = spawn('gio', ['launch', app.file, file], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn('gio', ['launch', app.file, '--', file], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     child.stderr.on('data', (d) => { err += d; });
     child.once('error', (e) => resolve({ ok: false, error: e.message }));
@@ -1371,7 +1371,7 @@ ipcMain.handle('cloud:status', () => cloudStatus());
 ipcMain.handle('cloud:upload', async (_, name, files) => {
   const bin = tool('rclone');
   if (!bin) return { ok: false, error: 'rclone is not installed. Run: sudo apt install rclone fuse3' };
-  if (!/^[^:/\\]+$/.test(name)) return { ok: false, error: 'Bad account name' };
+  if (!/^[^:/\\]+$/.test(name) || name === '.' || name === '..') return { ok: false, error: 'Bad account name' };
   for (const f of files) {
     const verb = (await fsp.stat(f)).isDirectory() ? 'copy' : 'copyto';
     const r = await run(`up-${Date.now()}`, bin, [verb, f, `${name}:${path.basename(f)}`]);
@@ -1383,7 +1383,7 @@ ipcMain.handle('cloud:upload', async (_, name, files) => {
 ipcMain.handle('cloud:mount', async (_, name, { cacheGB = 10, readOnly = false } = {}) => {
   const bin = tool('rclone');
   if (!bin) return { ok: false, error: 'rclone is not installed. Run: sudo apt install rclone fuse3' };
-  if (!/^[^:/\\]+$/.test(name)) return { ok: false, error: 'Bad account name' };
+  if (!/^[^:/\\]+$/.test(name) || name === '.' || name === '..') return { ok: false, error: 'Bad account name' };
   if (isMounted(path.join(cloudRoot(), name))) return { ok: true };
   if (cloudMounts.has(name)) return { ok: false, error: 'Already mounting' };
   const mp = path.join(cloudRoot(), name);
@@ -1631,7 +1631,7 @@ ipcMain.handle('net:mounts', async () => {
 });
 // Mount smb://, sftp://, ftp://, dav:// … via gio, answering its credential prompts on stdin.
 ipcMain.handle('net:connect', (_, { uri, user, domain, password, anonymous }) => new Promise((resolve) => {
-  const child = spawn('gio', ['mount', ...(anonymous ? ['-a'] : []), uri], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn('gio', ['mount', ...(anonymous ? ['-a'] : []), '--', uri], { stdio: ['pipe', 'pipe', 'pipe'] });
   let out = '';
   const answered = new Set();
   const onData = (d) => {
