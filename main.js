@@ -697,6 +697,7 @@ ipcMain.handle('tpl:save', async (_, src) => {
     const dir = templatesDir();
     await fsp.mkdir(dir, { recursive: true });
     const name = path.basename(src);
+    if (!name || name === '.' || name === '..') throw new Error('Bad template name');
     let dest = path.join(dir, name);
     if (await exists(dest)) dest = await uniqueName(dir, name, (await fsp.stat(src)).isDirectory(), false);
     await copyOne(src, dest);
@@ -1215,19 +1216,21 @@ function archiveBase(name) {
 }
 
 const jobs = new Map(); // id -> child process
-function run(id, cmd, args, { cwd, onData, keep = 20000, input = '' } = {}) {
+function run(id, cmd, args, { cwd, onData, keep = 20000, input = '', timeoutMs = 0 } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let child;
     try { child = spawn(cmd, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: -1, out: e.message }); return; }
     jobs.set(id, child);
+    // A tool that stalls (a FIFO named .mp4, say) must not hold its job forever.
+    const killer = timeoutMs ? setTimeout(() => child.kill('SIGKILL'), timeoutMs) : null;
     child.stdin.on('error', () => {}); // the tool may exit before reading its input
     child.stdin.end(input);
     const feed = (buf) => { const s = buf.toString(); out += s; if (out.length > keep) out = out.slice(-keep); onData?.(s); };
     child.stdout.on('data', feed);
     child.stderr.on('data', feed);
-    child.on('error', (e) => { jobs.delete(id); resolve({ code: -1, out: e.message }); });
-    child.on('close', (code) => { jobs.delete(id); resolve({ code, out, cancelled: !!child.cancelled }); });
+    child.on('error', (e) => { clearTimeout(killer); jobs.delete(id); resolve({ code: -1, out: e.message }); });
+    child.on('close', (code) => { clearTimeout(killer); jobs.delete(id); resolve({ code, out, cancelled: !!child.cancelled }); });
   });
 }
 ipcMain.on('arc:cancel', (_, id) => {
@@ -2031,6 +2034,8 @@ const videoThumbFails = new Set();
 ipcMain.handle('thumb:video', async (_, p) => {
   try {
     const st = await fsp.stat(p);
+    // Only regular files reach the decoder: a FIFO or socket named like a video would stall it.
+    if (!st.isFile()) return { ok: false, error: 'Not a file' };
     const key = cacheKey(p, st);
     const f = path.join(thumbDir(), `${key}.frame.png`);
     if (await exists(f)) return ok({ url: pathToFileURL(f).href });
@@ -2040,7 +2045,7 @@ ipcMain.handle('thumb:video', async (_, p) => {
     // ffmpegthumbnailer picks a frame about 10% in; ffmpeg is the fallback for files it can't read.
     let r = { code: -1, out: '' };
     const ffthumb = tool('ffmpegthumbnailer');
-    if (ffthumb) r = await run(`vt-${key}`, ffthumb, ['-i', p, '-o', tmp, '-s', '256', '-c', 'png', '-t', '10']);
+    if (ffthumb) r = await run(`vt-${key}`, ffthumb, ['-i', p, '-o', tmp, '-s', '256', '-c', 'png', '-t', '10'], { timeoutMs: 30000 });
     if (r.code !== 0 || !(await exists(tmp))) {
       const ff = tool('ffmpeg');
       if (ff) r = await run(`vt-${key}`, ff, ['-v', 'error', '-y', '-ss', '3', '-i', p, '-frames:v', '1', '-vf', 'scale=256:-2', tmp]);
