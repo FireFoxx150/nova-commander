@@ -1224,6 +1224,25 @@ function toolError(out, code) {
   return (err.length ? err.slice(-2).join(' — ') : lines.at(-1)) || `exit code ${code}`;
 }
 const needsPassword = (out) => /wrong password|encrypted|enter password/i.test(out);
+// Defence in depth: whatever the extractor allowed, drop every symlink in the extracted folder that is absolute
+// or resolves outside it, so no link can reach past the destination later. Returns the removed paths.
+async function removeEscapingLinks(root) {
+  const removed = [];
+  const walk = async (dir) => {
+    for (const ent of await fsp.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isSymbolicLink()) {
+        const target = await fsp.readlink(full);
+        if (path.isAbsolute(target) || !isInside(path.resolve(dir, target), root)) {
+          await fsp.unlink(full);
+          removed.push(path.relative(root, full));
+        }
+      } else if (ent.isDirectory()) await walk(full);
+    }
+  };
+  await walk(root);
+  return removed;
+}
 // 7-Zip prints "ERROR: Dangerous link path was ignored : <link> : <target>" for each symlink it refuses.
 // Returns the refused link names when those are the only errors, otherwise null.
 function unsafeLinksOnly(out) {
@@ -1264,6 +1283,7 @@ ipcMain.handle('arc:extract', async (ev, { id, archive, destDir, mode, password,
   }
 
   try {
+    const unsafe = [...(skippedLinks || []), ...(await removeEscapingLinks(tmp))];
     const items = await fsp.readdir(tmp);
     if (!items.length) { await cleanup(); return { ok: false, error: 'The archive is empty' }; }
     let dest;
@@ -1281,7 +1301,7 @@ ipcMain.handle('arc:extract', async (ev, { id, archive, destDir, mode, password,
       if (await exists(dest)) dest = await uniqueName(destDir, base, true, false);
       await fsp.rename(tmp, dest);
     }
-    const warning = skippedLinks ? `Skipped unsafe symlink${skippedLinks.length > 1 ? 's' : ''}: ${skippedLinks.join(', ')}` : r.code === 1 ? toolError(r.out, r.code) : null;
+    const warning = unsafe.length ? `Skipped unsafe symlink${unsafe.length > 1 ? 's' : ''}: ${unsafe.join(', ')}` : r.code === 1 ? toolError(r.out, r.code) : null;
     return ok({ path: dest, warning });
   } catch (e) { await cleanup(); return fail(e); }
 });
