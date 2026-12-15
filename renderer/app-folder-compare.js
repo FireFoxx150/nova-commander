@@ -64,11 +64,18 @@ function marksOrToast() {
   return null;
 }
 
+// The last column of a pane (the folder it shows), where the marks apply; k is its index.
+function lastCtx(pane) {
+  const tab = tabOf(pane);
+  const k = tab.columns.length - 1;
+  return { tab, col: tab.columns[k], k };
+}
+
 // Moves the cursor to the next (or previous) marked row in the pane, wrapping at the ends.
 function jumpDifference(pane, dir) {
   const fm = marksOrToast();
   if (!fm) return;
-  const { tab, col } = activeCtx(pane);
+  const { tab, col, k } = lastCtx(pane);
   const vis = visible(tab, col);
   const marked = vis.map((e, i) => ({ e, i })).filter(({ e }) => folderRowClass(pane, e, fm));
   if (!marked.length) { toast('No differences in these folders'); return; }
@@ -76,14 +83,14 @@ function jumpDifference(pane, dir) {
   const target = dir > 0
     ? (marked.find(({ i }) => i > cur) || marked[0])
     : ([...marked].reverse().find(({ i }) => i < cur) || marked.at(-1));
-  selectEntry(pane, tab, tab.focusCol, target.e.path);
+  selectEntry(pane, tab, k, target.e.path);
 }
 
 // Adds the marked rows of this pane to its selection, so Copy (F5) or Move (F6) takes them.
 function selectDifferences(pane) {
   const fm = marksOrToast();
   if (!fm) return;
-  const { tab, col } = activeCtx(pane);
+  const { tab, col } = lastCtx(pane);
   let n = 0;
   for (const e of visible(tab, col)) if (isFolderDiff(folderRowClass(pane, e, fm))) { col.sel.add(e.path); n++; }
   if (!n) toast('No differences to select in this folder');

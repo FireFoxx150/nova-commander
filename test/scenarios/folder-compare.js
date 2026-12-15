@@ -111,6 +111,38 @@ module.exports = [
     },
   },
   {
+    name: 'folder compare: a difference copied with the normal copy clears its mark (the copy keeps the time)',
+    run: async (c) => {
+      const d = c.dir('folder-compare-copy');
+      const L = path.join(d, 'left');
+      const R = path.join(d, 'right');
+      fs.mkdirSync(R, { recursive: true });
+      const old = c.file(L, 'copied.txt', 'carry me');
+      const hourAgo = new Date(Date.now() - HOUR); // backdated, so a copy that loses the time would show as different
+      fs.utimesSync(old, hourAgo, hourAgo);
+
+      try {
+        await c.js(`const [p0, p1] = state.panes; await navigate(p0, tabOf(p0), ${JSON.stringify(L)}); await navigate(p1, tabOf(p1), ${JSON.stringify(R)}); state.folderCompare = true; state.folderContent = false; folderCmp = null; renderPane(p0); renderPane(p1);`);
+        await c.poll(`folderCmp && folderCmp.marks && folderCmp.marks.get('copied.txt') === 'left'`, 'copied.txt marked as only on the left');
+
+        await c.js(`selectDifferences(state.panes[0]);`);
+        const picked = await c.js(`return [...tabOf(state.panes[0]).columns.at(-1).sel];`);
+        assert.deepEqual(picked, [old]);
+
+        await c.js(`window.__copyDone = null; queueOp({ mode: 'copy', paths: [${JSON.stringify(old)}], destDir: ${JSON.stringify(R)} }).then((r) => { window.__copyDone = r; });`);
+        await c.poll(`window.__copyDone`, 'copy finished');
+        assert.equal(await c.js(`return window.__copyDone.errors.length;`), 0);
+        const copied = path.join(R, 'copied.txt');
+        assert.equal(fs.readFileSync(copied, 'utf8'), 'carry me');
+        assert.equal(Math.round(fs.statSync(copied).mtimeMs / 1000), Math.round(hourAgo.getTime() / 1000), 'the copy keeps the time');
+
+        await c.poll(`folderCmp && folderCmp.marks && !folderCmp.marks.has('copied.txt')`, 'mark cleared after the refresh');
+      } finally {
+        await c.js(`state.folderCompare = false; folderCmp = null; renderPane(state.panes[0]); renderPane(state.panes[1]);`);
+      }
+    },
+  },
+  {
     name: 'sync plan: still lists copies, replacements and removals for the Sync dialog',
     run: async (c) => {
       const d = c.dir('sync-plan');

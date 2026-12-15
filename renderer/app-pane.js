@@ -287,7 +287,7 @@ function rowClasses(e, col, focused) {
   if (e.isLink) cls.push('link');
   if (tagOf(e.path)) cls.push('tagged');
   if (curCompare) { const d = compareState(e); if (d) cls.push(d); }
-  if (curFolder?.fm) { const d = folderRowClass(curFolder.pane, e, curFolder.fm); if (d) cls.push(d); }
+  if (curFolder?.fm && col === tabOf(curFolder.pane).columns.at(-1)) { const d = folderRowClass(curFolder.pane, e, curFolder.fm); if (d) cls.push(d); } // marks are for the last column only
   if (state.clipboard?.mode === 'cut' && state.clipboard.set.has(e.path)) cls.push('cut');
   return cls.join(' ');
 }
@@ -404,6 +404,7 @@ function gitBadge(e) {
 // Returns false when a full redraw is needed.
 const tileSig = (e) => `${e.size}|${e.mtime}`; // what a grid tile shows that can change under it
 function patchGrid(pane) {
+  if (state.folderCompare) return false; // marks on reused tiles would go stale: redraw the whole grid
   const tab = tabOf(pane);
   const col = tab.columns.at(-1);
   const body = pane.listEl.querySelector(':scope > .list-body.grid');
