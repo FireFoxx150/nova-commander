@@ -1181,6 +1181,14 @@ function renderSidebar() {
   if (S().showDrives) {
     let body = '';
     for (const d of state.drives) {
+      if (d.unmounted) {
+        body += `<div class="sb-drive is-unmounted" data-mount="${esc(d.dev)}" title="${esc(d.dev)} — click to mount">
+        <span class="d-icon">${line('drive')}</span>
+        <span class="d-name">${esc(d.name)}</span>
+        <span class="d-free">Not mounted</span>
+      </div>`;
+        continue;
+      }
       const used = d.total ? (d.total - d.free) / d.total : 0;
       body += `<div class="sb-drive" data-nav="${esc(d.path)}" data-drop="${esc(d.path)}" title="${esc(d.path)}">
         <span class="d-icon">${line(d.removable ? 'usb' : 'drive')}</span>
@@ -1261,6 +1269,16 @@ function renderSidebarCurrent() {
   if (!state.panes.length) return;
   const cur = currentDir(tabOf(activePane()));
   document.querySelectorAll('#sidebar [data-nav]').forEach((el) => el.classList.toggle('is-current', el.dataset.nav === cur));
+}
+async function mountDrive(dev) {
+  try {
+    const mp = await api.mountDrive(dev);
+    await loadPlaces();
+    const pane = activePane();
+    navigate(pane, tabOf(pane), mp);
+  } catch (err) {
+    toast(`Couldn't mount ${dev}: ${err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'error');
+  }
 }
 async function loadPlaces() {
   const r = await api.places();
@@ -3741,6 +3759,8 @@ function bindChrome() {
     if (dli) { locate(dli.dataset.dlItem); return; }
     const treeTg = e.target.closest('[data-tree-toggle]');
     if (treeTg) { toggleTree(treeTg.dataset.treeToggle); return; }
+    const mt = e.target.closest('[data-mount]');
+    if (mt) { mountDrive(mt.dataset.mount); return; }
     const it = e.target.closest('[data-nav]');
     if (!it) return;
     const pane = activePane();

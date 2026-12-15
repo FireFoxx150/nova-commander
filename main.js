@@ -1082,7 +1082,27 @@ ipcMain.handle('sys:places', async () => {
       drives.push({ name: label || (point === '/' ? 'File System' : volName), path: point, total, free, removable: point !== '/' && point !== '/home' });
     }
   } catch { drives.push({ name: 'File System', path: '/', total: 0, free: 0 }); }
+  // Partitions that have a filesystem but aren't mounted yet: listed so the sidebar can mount them on click.
+  try {
+    const lb = JSON.parse(spawnSync('lsblk', ['-J', '-b', '-o', 'NAME,PATH,FSTYPE,MOUNTPOINT,MOUNTPOINTS,TYPE,SIZE,LABEL'], { encoding: 'utf8' }).stdout || '{}');
+    const walk = (devs) => (devs || []).flatMap((d) => [d, ...walk(d.children)]);
+    for (const d of walk(lb.blockdevices)) {
+      const mounted = d.mountpoint || (d.mountpoints || []).some(Boolean);
+      if (d.type !== 'part' || !d.fstype || mounted || /^(swap|crypto_LUKS|LVM2_member)$/.test(d.fstype)) continue;
+      const gb = d.size / 1e9;
+      const size = gb >= 1000 ? (gb / 1000).toFixed(1) + ' TB' : Math.round(gb) + ' GB';
+      drives.push({ name: d.label || `${size} Volume`, path: d.path, dev: d.path, unmounted: true, total: 0, free: 0, removable: false });
+    }
+  } catch { /* lsblk is optional */ }
   return { home, user: os.userInfo().username, places, drives };
+});
+
+ipcMain.handle('sys:mountDrive', async (_, dev) => {
+  if (!/^\/dev\/[a-z0-9]+$/i.test(dev)) throw new Error('Not a block device');
+  const r = spawnSync('udisksctl', ['mount', '-b', dev], { encoding: 'utf8' });
+  const m = /\bat (.+?)\.?\s*$/m.exec(r.stdout || '');
+  if (r.status !== 0 || !m) throw new Error((r.stderr || r.stdout || 'Mount failed').trim());
+  return m[1];
 });
 
 /* ---------------- archives ---------------- */

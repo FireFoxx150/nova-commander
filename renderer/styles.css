@@ -123,6 +123,7 @@ svg { display: block; }
 .sb-drive { display: grid; grid-template-columns: 18px auto 1fr auto; column-gap: 7px; align-items: center; padding: 3px 12px 4px 16px; cursor: default; }
 .sb-drive:hover { background: var(--hover); }
 .sb-drive.is-current { background: var(--sel-dim); }
+.sb-drive.is-unmounted { opacity: 0.55; cursor: pointer; }
 .sb-drive .d-icon { color: var(--text-2); }
 .sb-drive .d-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .sb-drive .d-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; grid-column: 2 / 4; }

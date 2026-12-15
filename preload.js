@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
   terminal: (dir) => invoke('fs:terminal', dir),
   preview: (p, maxKB) => invoke('fs:preview', p, maxKB),
   places: () => invoke('sys:places'),
+  mountDrive: (dev) => invoke('sys:mountDrive', dev),
   watch: (dirs) => ipcRenderer.send('fs:watch', dirs),
   onChanged: (fn) => ipcRenderer.on('fs:changed', (_, dir) => fn(dir)),
   onProgress: (fn) => ipcRenderer.on('op:progress', (_, d) => fn(d)),
