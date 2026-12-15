@@ -690,10 +690,10 @@ body.no-thumb-shadow .list-body.grid .g-thumb img, body.no-thumb-shadow .list-bo
 /* Compare panes: a coloured edge on rows that differ from the other pane */
 .row.cmp-only { box-shadow: inset 3px 0 0 var(--ok); }
 .row.cmp-diff { box-shadow: inset 3px 0 0 var(--accent); }
-/* Folder compare (app-folder-compare.js): left bar only here, accent bar differs, grey bar a folder with differences inside. */
-.row.fc-only { box-shadow: inset 4px 0 0 var(--ok); }
-.row.fc-diff { box-shadow: inset 4px 0 0 var(--accent); }
-.row.fc-inside { box-shadow: inset 4px 0 0 var(--muted); }
+/* Folder compare (app-folder-compare.js): green outline only here, accent outline differs, dashed grey a folder with differences inside. */
+.row.fc-only { outline: 1px solid var(--ok); outline-offset: -1px; }
+.row.fc-diff { outline: 1px solid var(--accent); outline-offset: -1px; }
+.row.fc-inside { outline: 1px dashed var(--muted); outline-offset: -1px; }
 /* Git badges */
 .git-badge { flex: none; margin-left: 6px; min-width: 14px; text-align: center; font-size: 10.5px; font-weight: 700; line-height: 16px; border-radius: 3px; color: #111; }
 .git-M { background: #e0a030; } .git-A { background: #62c48a; } .git-U { background: #7bb8e8; } .git-D { background: #f06a6a; } .git-R { background: #b08cf0; }
