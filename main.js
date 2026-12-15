@@ -875,6 +875,21 @@ ipcMain.handle('fs:rename', async (_, oldPath, newName) => {
 // name so swaps and chains (a→b, b→a) work; on failure items are put back.
 const validName = (n) => !!n && n !== '.' && n !== '..' && !n.includes('/') && !n.includes('\0') && Buffer.byteLength(n) <= 255;
 
+// rename(2) silently replaces an existing file, so a target that appears after the exists() check would be
+// overwritten. A hard link fails with EEXIST instead; the rename only happens where links aren't supported.
+async function renameNoReplace(from, to) {
+  const taken = () => new Error(`“${path.basename(to)}” already exists`);
+  try {
+    await fsp.link(from, to);
+  } catch (e) {
+    if (e.code === 'EEXIST') throw taken();
+    if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP'].includes(e.code)) throw e;
+    if (await exists(to)) throw taken();
+    return fsp.rename(from, to);
+  }
+  await fsp.unlink(from);
+}
+
 ipcMain.handle('fs:batchRename', async (_, pairs) => {
   pairs = pairs.filter((p) => p.from !== p.to);
   if (!pairs.length) return { done: [], errors: [] };
@@ -907,7 +922,7 @@ ipcMain.handle('fs:batchRename', async (_, pairs) => {
   for (const s of staged) {
     try {
       if (await exists(s.to)) throw new Error(`“${path.basename(s.to)}” already exists`);
-      await fsp.rename(s.tmp, s.to);
+      await renameNoReplace(s.tmp, s.to);
       remapTags(s.tmp, s.to);
       done.push({ from: s.from, to: s.to });
     } catch (e) {
