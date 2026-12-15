@@ -8,5 +8,6 @@ module.exports = [
   ...require('./operations'),
   ...require('./archives'),
   ...require('./symlinks'),
+  ...require('./folder-compare'),
   ...require('./drives'),
 ];

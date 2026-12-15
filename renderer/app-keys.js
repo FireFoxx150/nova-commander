@@ -24,6 +24,11 @@ const sel = () => selectedPaths();
 const ACTIONS = [
   { id: 'terminal', label: 'Show or hide the terminal panel', keys: ['Ctrl+`'], run: () => toggleTerminal() },
   { id: 'comparePanes', label: 'Compare with other pane', keys: ['Ctrl+Alt+M'], run: () => toggleCompare() },
+  { id: 'folderCompare', label: 'Compare folders of both panes', keys: ['Ctrl+Alt+F'], run: () => toggleFolderCompare() },
+  { id: 'nextDifference', label: 'Next folder difference', keys: ['F8'], run: ({ pane }) => jumpDifference(pane, 1) },
+  { id: 'prevDifference', label: 'Previous folder difference', keys: ['Shift+F8'], run: ({ pane }) => jumpDifference(pane, -1) },
+  { id: 'selectDifferences', label: 'Select folder differences', keys: ['Ctrl+Alt+S'], run: ({ pane }) => selectDifferences(pane) },
+  { id: 'folderContent', label: 'Folder compare: also check file contents', keys: ['Ctrl+Alt+C'], run: () => toggleFolderContent() },
   { id: 'view', label: 'View file', keys: ['F3', 'Ctrl+Q'], run: () => { const ps = sel(); if (ps.length === 1) viewFile(ps[0]); else toast('Select one file to view'); } },
   { id: 'edit', label: 'Edit file', keys: ['F4'], run: () => { const ps = sel(); if (ps.length === 1) editFile(ps[0]); else toast('Select one file to edit'); } },
   { id: 'compareFiles', label: 'Compare two files', keys: ['Ctrl+Alt+D'], run: () => { const ps = sel(); if (ps.length === 2) compareFiles(ps[0], ps[1]); else toast('Select exactly two files to compare'); } },

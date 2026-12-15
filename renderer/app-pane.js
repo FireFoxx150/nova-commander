@@ -287,6 +287,7 @@ function rowClasses(e, col, focused) {
   if (e.isLink) cls.push('link');
   if (tagOf(e.path)) cls.push('tagged');
   if (curCompare) { const d = compareState(e); if (d) cls.push(d); }
+  if (curFolder?.fm) { const d = folderRowClass(curFolder.pane, e, curFolder.fm); if (d) cls.push(d); }
   if (state.clipboard?.mode === 'cut' && state.clipboard.set.has(e.path)) cls.push('cut');
   return cls.join(' ');
 }
@@ -448,6 +449,7 @@ function renderBody(pane) {
   const other = state.compare && state.dual ? state.panes[pane.index === 0 ? 1 : 0] : null;
   const oc = other ? tabOf(other).columns.at(-1) : null;
   curCompare = oc ? new Map(oc.entries.map((x) => [x.name, x])) : null;
+  curFolder = { pane, fm: folderMarksFor() }; // folder compare marks (app-folder-compare.js)
   const isActive = activePane() === pane;
   pane.mode = layoutMode(pane);
   pane.bodyEl.className = `pane-body ${pane.mode}`;

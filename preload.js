@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   walk: (dir) => invoke('fs:walk', dir),
   syncPlan: (src, dst, deleteExtra) => invoke('fs:syncPlan', src, dst, deleteExtra),
   syncApply: (actions) => invoke('fs:syncApply', actions),
+  folderCompare: (left, right, content) => invoke('fs:folderCompare', left, right, content),
   chmod: (paths, mode, recursive) => invoke('fs:chmod', paths, mode, recursive),
   gitStatus: (dir) => invoke('fs:gitStatus', dir),
   termStart: (cwd, cols, rows, shell) => invoke('term:start', cwd, cols, rows, shell),

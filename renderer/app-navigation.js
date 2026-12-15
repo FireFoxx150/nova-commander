@@ -175,6 +175,7 @@ async function openFile(p) {
  * ======================================================= */
 async function refreshDir(dir) {
   gitCache.delete(dir);
+  folderGen++; // folder compare marks are read again
   const res = await api.list(dir);
   const touched = new Set();
   for (const pane of state.panes) {

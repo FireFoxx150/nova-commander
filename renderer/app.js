@@ -147,6 +147,8 @@ const state = {
   recentDest: [], // recent copy/move destinations, newest first
   collapsed: {}, // sidebar section id -> true
   compare: false, // highlight differences between the two panes
+  folderCompare: false, // mark what differs between the two panes' folders (app-folder-compare.js)
+  folderContent: false, // folder compare also hashes files that look the same
   rules: [], // File Automator rules
   scripts: [], // executables in the scripts folder
   settings: { ...DEFAULT_SETTINGS },

@@ -366,7 +366,8 @@ ipcMain.handle('fs:walk', async (_, root) => {
 });
 
 // Mirror `src` into `dst`. Nothing changes until fs:syncApply; extras are only removed when asked.
-ipcMain.handle('fs:syncPlan', async (_, src, dst, deleteExtra) => {
+ipcMain.handle('fs:syncPlan', (_, src, dst, deleteExtra) => planSync(src, dst, deleteExtra));
+async function planSync(src, dst, deleteExtra) {
   const [a, b] = await Promise.all([walkTree(src), walkTree(dst)]);
   const actions = [];
   for (const [rel, s] of a) {
@@ -388,7 +389,7 @@ ipcMain.handle('fs:syncPlan', async (_, src, dst, deleteExtra) => {
   const order = { mkdir: 0, copy: 1, update: 2, delete: 3 };
   actions.sort((x, y) => order[x.type] - order[y.type] || (x.type === 'delete' ? y.rel.length - x.rel.length : x.rel.length - y.rel.length));
   return { actions, sameCount: [...a.keys()].length - actions.filter((x) => x.type !== 'delete').length };
-});
+}
 
 ipcMain.handle('fs:syncApply', async (_, actions) => {
   const errors = []; let done = 0;
@@ -404,6 +405,32 @@ ipcMain.handle('fs:syncApply', async (_, actions) => {
     } catch (e) { errors.push(`${act.rel}: ${fail(e).error}`); }
   }
   return { done, errors };
+});
+
+// Folder compare for the two dual panes. Two sync plans (one per direction, deleting extras) say what is only on
+// each side and which files differ by size or mtime, so there is no second differ. Marks are keyed by path relative
+// to the folders: 'left' / 'right' = only on that side, 'differs' = on both sides and different.
+// With `content`, files that still look the same are hashed (SHA-256) and marked 'differs' when the bytes differ.
+const sha256File = (p) => new Promise((resolve, reject) => {
+  const h = crypto.createHash('sha256');
+  fs.createReadStream(p).on('data', (c) => h.update(c)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
+});
+ipcMain.handle('fs:folderCompare', async (_, left, right, content) => {
+  try {
+    const [fwd, back] = await Promise.all([planSync(left, right, true), planSync(right, left, true)]);
+    const marks = {};
+    for (const x of fwd.actions) marks[x.rel] = x.type === 'delete' ? 'right' : x.type === 'update' ? 'differs' : 'left';
+    for (const x of back.actions) marks[x.rel] = x.type === 'delete' ? 'left' : x.type === 'update' ? 'differs' : 'right';
+    if (content) {
+      const [A, B] = await Promise.all([walkTree(left), walkTree(right)]);
+      for (const [rel, a] of A) {
+        const b = B.get(rel);
+        if (marks[rel] || a.isDir || !b || b.isDir || a.size !== b.size) continue;
+        if ((await sha256File(a.abs)) !== (await sha256File(b.abs))) marks[rel] = 'differs';
+      }
+    }
+    return { ok: true, marks };
+  } catch (e) { return fail(e); }
 });
 
 // Set permission bits (octal string such as "755") on items, optionally on everything inside folders.
