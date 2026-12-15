@@ -6,3 +6,4 @@ flatpak/.build/
 flatpak/repo/
 flathub-build/
 flathub-repo/
+graphify-out/
