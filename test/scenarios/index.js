@@ -14,4 +14,5 @@ module.exports = [
   ...require('./saved-searches'),
   ...require('./drives'),
   ...require('./batch-rename'),
+  ...require('./search-regex'),
 ];
