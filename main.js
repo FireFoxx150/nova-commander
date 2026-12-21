@@ -2031,6 +2031,8 @@ ipcMain.handle('thumb:get', async (_, p) => {
 });
 ipcMain.handle('thumb:put', async (_, key, bytes) => {
   if (!/^[0-9a-f]{40}$/.test(key)) return null;
+  // Thumbnails are a few KB; refuse anything large so a bad caller cannot fill the disk.
+  if (bytes.length > 2 * 1024 * 1024) return null;
   await fsp.mkdir(thumbDir(), { recursive: true });
   const f = path.join(thumbDir(), `${key}.webp`);
   await fsp.writeFile(f, Buffer.from(bytes));
