@@ -13,4 +13,5 @@ module.exports = [
   ...require('./folder-compare'),
   ...require('./saved-searches'),
   ...require('./drives'),
+  ...require('./batch-rename'),
 ];
