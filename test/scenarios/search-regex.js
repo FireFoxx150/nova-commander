@@ -18,6 +18,17 @@ module.exports = [
     },
   },
   {
+    name: 'search: a regex finds the matching line inside a file',
+    run: async (c) => {
+      const d = c.dir('search-regex-content');
+      c.file(d, 'log.txt', 'first line\nhello world 42\nlast line');
+      c.file(d, 'other.txt', 'nothing here');
+      const r = await search(c, 'regex-content', { root: d, query: 'world \\d+', regex: true, matchCase: false, content: true, hidden: false });
+      assert.equal(r.ok, true);
+      assert.equal(r.count, 1);
+    },
+  },
+  {
     name: 'search: a pattern that runs too long is stopped with an error',
     run: async (c) => {
       const d = c.dir('search-regex-slow');
