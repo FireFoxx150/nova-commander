@@ -6,6 +6,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { spawn, spawnSync } = require('child_process');
+const { Worker } = require('worker_threads');
 
 // Portable mode: a file named "portable" next to the program moves all settings into a "data" folder beside it.
 const appDir = path.dirname(process.execPath);
@@ -1605,8 +1606,8 @@ const searchJobs = new Map();
 const SKIP_DIRS = new Set(['/proc', '/sys', '/dev', '/run', '/snap']);
 const SEARCH_LIMIT = 10000;
 
-function nameMatcher({ query, regex, matchCase }) {
-  if (regex) { const re = new RegExp(query, matchCase ? '' : 'i'); return (s) => re.test(s); }
+// Regex searches run in a worker so a pattern that takes too long can be stopped; see regexFinder.
+function nameMatcher({ query, matchCase }) {
   if (/[*?]/.test(query)) {
     const src = query.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
     const re = new RegExp(`^${src}$`, matchCase ? '' : 'i');
@@ -1624,29 +1625,57 @@ function passesFilters(e, { minSize = 'any', newer = 'any' }) {
   const days = AGE_DAYS[newer] || 0;
   return !days || e.mtime >= Date.now() - days * 864e5;
 }
-function textMatcher({ query, regex, matchCase }) {
-  if (regex) { const re = new RegExp(query, matchCase ? '' : 'i'); return (s) => re.test(s); }
+function textMatcher({ query, matchCase }) {
   const q = matchCase ? query : query.toLowerCase();
   return matchCase ? (s) => s.includes(q) : (s) => s.toLowerCase().includes(q);
 }
-// First matching line of a small text file, or null.
-async function grepFile(p, test) {
+// A user-typed regex runs in a worker thread. A synchronous RegExp call cannot be interrupted, so a
+// catastrophic pattern would freeze the main process; the worker is stopped after REGEX_TIME_LIMIT.
+const REGEX_TIME_LIMIT = 2000;
+function regexFinder({ query, matchCase }) {
+  new RegExp(query, matchCase ? '' : 'i'); // throws for an invalid pattern, before any worker starts
+  const worker = new Worker(`
+    const { parentPort } = require('worker_threads');
+    const re = new RegExp(${JSON.stringify(query)}, ${JSON.stringify(matchCase ? '' : 'i')});
+    parentPort.on('message', (text) => {
+      const hit = text.split('\\n').find((l) => re.test(l));
+      parentPort.postMessage(hit === undefined ? null : hit);
+    });`, { eval: true });
+  const find = (text) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      worker.terminate();
+      const e = new Error('Regular expression took too long');
+      e.limit = true;
+      reject(e);
+    }, REGEX_TIME_LIMIT);
+    worker.once('message', (hit) => { clearTimeout(timer); resolve(hit); });
+    worker.postMessage(text);
+  });
+  return { find, close: () => worker.terminate() };
+}
+// First matching line of a small text file, or null. `find` gives the first matching line of a text.
+async function grepFile(p, find) {
   try {
     const st = await fsp.stat(p);
     if (st.size > 2 * 1024 * 1024 || st.size === 0) return null;
     const buf = await fsp.readFile(p);
     if (buf.subarray(0, 8192).includes(0)) return null;
-    for (const lineText of buf.toString('utf8').split('\n')) {
-      if (test(lineText)) return lineText.trim().slice(0, 160);
-    }
-  } catch { /* unreadable */ }
+    const hit = await find(buf.toString('utf8'));
+    return hit === null ? null : hit.trim().slice(0, 160);
+  } catch (e) {
+    if (e.limit) throw e; // a regex that ran too long is reported, not treated as an unreadable file
+  }
   return null;
 }
 
 ipcMain.handle('search:start', async (ev, id, opts) => {
-  let test;
-  try { test = opts.content ? textMatcher(opts) : nameMatcher(opts); }
-  catch { return { ok: false, error: 'Invalid regular expression' }; }
+  // find(text) gives the first matching line of a text (or the name, for name search), or null.
+  let find, finder = null;
+  try {
+    if (opts.regex) { finder = regexFinder(opts); find = finder.find; }
+    else if (opts.content) { const test = textMatcher(opts); find = async (text) => text.split('\n').find((l) => test(l)) ?? null; }
+    else { const test = nameMatcher(opts); find = async (name) => (test(name) ? name : null); }
+  } catch { return { ok: false, error: 'Invalid regular expression' }; }
   const job = { cancelled: false };
   searchJobs.set(id, job);
   const started = Date.now();
@@ -1654,7 +1683,8 @@ ipcMain.handle('search:start', async (ev, id, opts) => {
   let qi = 0, count = 0, dirs = 0, truncated = false, batch = [], lastSend = Date.now();
   const flush = () => { send('search:batch', { id, items: batch, dirs }, ev.sender); batch = []; lastSend = Date.now(); };
 
-  while (qi < queue.length && !job.cancelled) {
+  let failure = null;
+  try { while (qi < queue.length && !job.cancelled) {
     const dir = queue[qi++];
     let items;
     try { items = await fsp.readdir(dir, { withFileTypes: true }); } catch { continue; }
@@ -1667,9 +1697,9 @@ ipcMain.handle('search:start', async (ev, id, opts) => {
       let snippet = null;
       if (opts.content) {
         if (!d.isFile()) continue;
-        snippet = await grepFile(p, test);
+        snippet = await grepFile(p, find);
         if (snippet == null) continue;
-      } else if (!test(d.name)) continue;
+      } else if (!(await find(d.name))) continue;
       const e = await statEntry(dir, d.name);
       if (!e || !passesFilters(e, opts)) continue;
       if (snippet != null) e.snippet = snippet;
@@ -1678,9 +1708,13 @@ ipcMain.handle('search:start', async (ev, id, opts) => {
     }
     if (truncated) break;
     if (batch.length >= 250 || Date.now() - lastSend > 150) flush();
-  }
+  } } catch (e) {
+    if (!e.limit) throw e;
+    failure = e.message;
+  } finally { finder?.close(); }
   flush();
   searchJobs.delete(id);
+  if (failure) return { ok: false, error: failure };
   return { ok: true, count, dirs, truncated, cancelled: job.cancelled, ms: Date.now() - started };
 });
 ipcMain.on('search:cancel', (_, id) => {
