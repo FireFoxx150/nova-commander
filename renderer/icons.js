@@ -166,6 +166,7 @@
   function packIcon(entry, special) {
     if (!pack) return null;
     if (entry.isDir) return pack[special ? `folder-${special}` : 'folder'] || pack.folder;
+    if (extOf(entry.name) === 'zip') return null; // zips keep the amber archive glyph
     return pack[`ext:${extOf(entry.name)}`] || pack[`cat:${category(entry)}`] || pack['cat:file'];
   }
 
