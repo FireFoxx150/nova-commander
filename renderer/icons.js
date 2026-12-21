@@ -4,7 +4,7 @@
     image: { c: '#c084fc', ext: 'png jpg jpeg gif webp bmp svg ico avif heic tif tiff raw psd xcf apng' },
     video: { c: '#f87171', ext: 'mp4 mkv mov avi webm wmv flv m4v ogv mpg mpeg' },
     audio: { c: '#22d3ee', ext: 'mp3 wav flac ogg m4a aac opus wma oga mid midi' },
-    archive: { c: '#fbbf24', ext: 'zip rar 7z tar gz tgz bz2 xz zst iso deb rpm dmg jar appimage' },
+    archive: { c: '#fbbf24', ext: 'zip zipx rar 7z tar gz tgz bz2 xz zst tlz iso deb rpm dmg jar appimage' },
     code: { c: '#4ade80', ext: 'js mjs cjs ts tsx jsx py rb go rs c h cpp hpp cc cs java kt swift php lua sh bash zsh fish ps1 sql html htm css scss less vue svelte dart r pl zig nim ex exs erl hs ml clj scala json yaml yml toml xml ini conf cfg env lock gradle make cmake dockerfile' },
     doc: { c: '#60a5fa', ext: 'doc docx odt rtf pages' },
     sheet: { c: '#34d399', ext: 'xls xlsx ods csv tsv numbers' },
@@ -28,6 +28,7 @@
   }
   function category(entry) {
     if (entry.isDir) return 'folder';
+    if (/\.tar\.lzo?$/i.test(entry.name)) return 'archive'; // extOf sees only "lz"/"lzo"
     return EXT_MAP[extOf(entry.name)] || 'file';
   }
   function typeName(entry) {
