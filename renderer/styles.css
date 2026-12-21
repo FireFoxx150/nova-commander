@@ -749,3 +749,94 @@ body.no-thumb-shadow .list-body.grid .g-thumb img, body.no-thumb-shadow .list-bo
 .sb-btn.tool { width: auto; max-width: 120px; padding: 0 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree-x { display: inline-block; width: 14px; color: var(--muted); cursor: pointer; }
 .tool-list { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin-bottom: 10px; }
+
+
+/* Workspace chrome */
+#titlebar {
+  height: 40px;
+  padding-left: 16px;
+  background: var(--bg);
+}
+
+#main {
+  padding: 0 10px 10px;
+  gap: 10px;
+}
+
+#sidebar {
+  width: clamp(174px, 19vw, 240px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.sb-item {
+  height: 27px;
+  margin-inline: 5px;
+  padding-left: 12px;
+  border-radius: 5px;
+}
+
+.sb-item.is-current {
+  background: var(--sel-dim);
+  box-shadow: inset 2px 0 var(--sel-line);
+}
+
+.pane {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.pane.active {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.tabs {
+  height: 37px;
+  gap: 4px;
+  padding: 4px 6px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  border-radius: 6px 6px 0 0;
+}
+
+.tab.active {
+  background: var(--pane-2);
+}
+
+.tab.active::after {
+  inset-inline: 8px;
+}
+
+.tab.active .t-close,
+.tab .t-close:focus-visible {
+  opacity: 1;
+}
+
+.crumbs {
+  padding-inline: 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--pane-2);
+}
+
+.crumbs:focus-within {
+  border-color: var(--sel-line);
+}
+
+.list-head {
+  height: 25px;
+  background: var(--pane-2);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--sel-line);
+  outline-offset: -2px;
+}
