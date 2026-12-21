@@ -1610,13 +1610,22 @@ const SEARCH_LIMIT = 10000;
 
 // Regex searches run in a worker so a pattern that takes too long can be stopped; see regexFinder.
 function nameMatcher({ query, matchCase }) {
-  if (/[*?]/.test(query)) {
-    const src = query.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
-    const re = new RegExp(`^${src}$`, matchCase ? '' : 'i');
-    return (s) => re.test(s);
-  }
   const q = matchCase ? query : query.toLowerCase();
+  const norm = (s) => (matchCase ? s : s.toLowerCase());
+  if (/[*?]/.test(query)) return (s) => globMatch(q, norm(s));
   return matchCase ? (s) => s.includes(q) : (s) => s.toLowerCase().includes(q);
+}
+// Whole-name wildcard match ('*' any run, '?' one character). No regex, so a pattern cannot backtrack exponentially.
+function globMatch(pat, s) {
+  let p = 0, t = 0, star = -1, mark = 0;
+  while (t < s.length) {
+    if (p < pat.length && (pat[p] === '?' || pat[p] === s[t])) { p++; t++; }
+    else if (p < pat.length && pat[p] === '*') { star = p++; mark = t; }
+    else if (star !== -1) { p = star + 1; t = ++mark; }
+    else return false;
+  }
+  while (p < pat.length && pat[p] === '*') p++;
+  return p === pat.length;
 }
 // Size and age limits for the search bar. Folders skip the size limit.
 const SIZE_MIN = { any: 0, '1M': 1 << 20, '10M': 10 << 20, '100M': 100 << 20, '1G': 1 << 30 };
