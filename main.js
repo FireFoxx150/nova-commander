@@ -1221,6 +1221,8 @@ function tool(cmd) {
 const sevenZip = () => tool('7zz') || tool('7z') || tool('7za');
 
 const TAR_RE = /\.(tar|tar\.(gz|bz2|xz|zst|lz4|lzma|lz|lzo|z)|tgz|tbz2?|txz|tzst|tlz)$/i;
+// GNU tar can't read lz4 by itself, so it is told to run lz4 for these.
+const tarOpts = (name) => (/\.lz4$/i.test(name) ? ['--use-compress-program=lz4'] : []);
 // Passwords go to 7-Zip on stdin, never on the command line (where `ps` would show them):
 // for x/l it prompts only when the archive is encrypted; an empty stdin then fails fast.
 const pwInput = (password) => (password != null ? `${password}\n` : '');
@@ -1316,7 +1318,7 @@ ipcMain.handle('arc:extract', async (ev, { id, archive, destDir, mode, password,
   let r;
   if (TAR_RE.test(name)) {
     if (!tool('tar')) { await cleanup(); return { ok: false, error: 'tar is not installed' }; }
-    r = await run(id, 'tar', ['-xf', archive, '-C', tmp, '--no-same-owner', ...(entries?.length ? ['--', ...entries] : [])]);
+    r = await run(id, 'tar', ['-xf', archive, '-C', tmp, '--no-same-owner', ...tarOpts(name), ...(entries?.length ? ['--', ...entries] : [])]);
   } else if (/\.zst$/i.test(name)) {
     if (!tool('zstd')) { await cleanup(); return { ok: false, error: 'zstd is not installed' }; }
     r = await run(id, 'zstd', ['-d', '-q', archive, '-o', path.join(tmp, archiveBase(name))]);
@@ -1401,7 +1403,7 @@ ipcMain.handle('arc:test', async (_, { id, archive, password }) => {
   let r;
   if (TAR_RE.test(name)) {
     if (!tool('tar')) return { ok: false, error: 'tar is not installed' };
-    r = await run(id, 'tar', ['-tf', archive], { keep: TEST_KEEP });
+    r = await run(id, 'tar', ['-tf', archive, ...tarOpts(name)], { keep: TEST_KEEP });
   } else if (/\.zst$/i.test(name)) {
     if (!tool('zstd')) return { ok: false, error: 'zstd is not installed' };
     r = await run(id, 'zstd', ['-t', '-q', archive], { keep: TEST_KEEP });
@@ -1423,7 +1425,7 @@ ipcMain.handle('arc:list', async (_, archive, password) => {
   const LIMIT = 20000;
   let encrypted = false;
   if (TAR_RE.test(name)) {
-    const r = await run(id, 'tar', ['-tvf', archive, '--full-time'], { keep: 64 * 1024 * 1024 });
+    const r = await run(id, 'tar', ['-tvf', archive, '--full-time', ...tarOpts(name)], { keep: 64 * 1024 * 1024 });
     if (r.code !== 0) return { ok: false, error: toolError(r.out, r.code) };
     for (const l of r.out.split('\n')) {
       const m = l.match(/^(\S)\S*\s+\S+\s+(\d+)\s+(\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?)\s(.*)$/);

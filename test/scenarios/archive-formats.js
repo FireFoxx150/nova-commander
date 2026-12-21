@@ -70,6 +70,34 @@ module.exports = [
     },
   },
   {
+    name: 'archive formats: .tar.lz4 (lz4) is listed, extracted with the unsafe link dropped, and tested; a cut file fails the test',
+    run: async (c) => {
+      if (!hasCmd('lz4')) c.skip('lz4 is not installed');
+      const d = treeWithLink(c, 'format-tar-lz4');
+      const tar = path.join(d, 'bundle.tar');
+      execFileSync('tar', ['-cf', tar, '-C', d, 'src']);
+      execFileSync('lz4', ['-q', tar, path.join(d, 'bundle.tar.lz4')]);
+      assert.equal(await isArchive(c, 'bundle.tar.lz4'), true);
+      await checkRoundTrip(c, path.join(d, 'bundle.tar.lz4'), path.join(d, 'out'));
+
+      const cut = path.join(d, 'cut.tar.lz4');
+      fs.writeFileSync(cut, fs.readFileSync(path.join(d, 'bundle.tar.lz4')).subarray(0, 60));
+      const tested = await call(c, 'test', { id: 'test-cut-lz4', archive: cut });
+      assert.equal(tested.ok, false, 'a truncated .tar.lz4 must not pass the test');
+    },
+  },
+  {
+    name: 'archive formats: .arj is listed and extracted through 7-Zip',
+    run: async (c) => {
+      if (!hasCmd('arj')) c.skip('arj is not installed');
+      const d = c.dir('format-arj');
+      c.file(d, 'src/hello.txt', 'hello archive');
+      execFileSync('arj', ['a', '-r', path.join(d, 'bundle.arj'), 'src'], { cwd: d, stdio: 'ignore' }); // -e would drop the folder name
+      assert.equal(await isArchive(c, 'bundle.arj'), true);
+      await checkRoundTrip(c, path.join(d, 'bundle.arj'), path.join(d, 'out'), { unsafeLink: false });
+    },
+  },
+  {
     name: 'archive formats: .zipx is listed and extracted through 7-Zip like a zip',
     run: async (c) => {
       // 7-Zip reads .zipx by its contents, not its name. Only the name is new here, so this uses a plain zip.
@@ -88,6 +116,7 @@ module.exports = [
       assert.equal(await isArchive(c, 'notes.lzo'), false);
       assert.equal(await isArchive(c, 'notes.tar.lz'), true);
       assert.equal(await isArchive(c, 'notes.tar.lzo'), true);
+      assert.equal(await isArchive(c, 'notes.tar.lz4'), true);
     },
   },
 ];

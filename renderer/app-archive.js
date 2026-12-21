@@ -4,7 +4,7 @@
  * Archives
  * ======================================================= */
 // tar.lz / tar.lzo / tlz are tar files and go through tar (lzip, lzop); bare .lz and .lzo are not listed, since 7-Zip can't read them.
-const ARCHIVE_RE = /\.(zip|zipx|7z|rar|jar|apk|iso|cab|deb|rpm|cpio|wim|gz|bz2|xz|zst|lzma|tar|tar\.lz|tar\.lzo|tlz|tgz|tbz2?|txz|tzst)$/i;
+const ARCHIVE_RE = /\.(zip|zipx|7z|rar|jar|apk|arj|iso|cab|deb|rpm|cpio|wim|gz|bz2|xz|zst|lzma|tar|tar\.lz|tar\.lzo|tar\.lz4|tlz|tgz|tbz2?|txz|tzst)$/i;
 const isArchive = (e) => !!e && !e.isDir && ARCHIVE_RE.test(e.name);
 function archiveBase(name) {
   const m = name.match(/\.tar\.\w+$/i) || name.match(/\.[^.]+$/);
